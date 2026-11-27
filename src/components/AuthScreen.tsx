@@ -1,18 +1,16 @@
 import React, { useState } from 'react';
 import { ArrowRight, Moon, Sun } from 'lucide-react';
-import { apiUrl } from '../lib/api';
-import { AuthUser, ThemeMode } from '../types';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { ThemeMode } from '../types';
 
 interface AuthScreenProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
-  onAuthenticated: (token: string, user: AuthUser) => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   theme,
   onToggleTheme,
-  onAuthenticated,
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
@@ -20,39 +18,49 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfo(null);
+
+    if (!supabase || !isSupabaseConfigured) {
+      setError(
+        'Faltan VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en las variables de entorno.'
+      );
+      return;
+    }
+
     setLoading(true);
     try {
-      const endpoint =
-        mode === 'login' ? apiUrl('/api/auth/login') : apiUrl('/api/auth/register');
-      const body =
-        mode === 'login'
-          ? { email, password }
-          : { name, email, password };
-
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-
-      const data = (await res.json()) as {
-        token?: string;
-        user?: AuthUser;
-        detail?: string;
-      };
-
-      if (!res.ok || !data.token || !data.user) {
-        setError(data.detail || 'No se pudo completar la autenticación.');
-        return;
+      if (mode === 'login') {
+        const { error: signInErr } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (signInErr) {
+          setError(signInErr.message);
+        }
+      } else {
+        const { data, error: signUpErr } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            data: { name: name.trim() || email.split('@')[0] },
+          },
+        });
+        if (signUpErr) {
+          setError(signUpErr.message);
+        } else if (!data.session) {
+          setInfo(
+            'Cuenta creada. Revisa tu correo para confirmar el registro antes de entrar.'
+          );
+          setMode('login');
+        }
       }
-
-      onAuthenticated(data.token, data.user);
     } catch {
-      setError('No se pudo conectar con el servidor FastAPI / PostgreSQL.');
+      setError('No se pudo conectar con Supabase.');
     } finally {
       setLoading(false);
     }
@@ -69,7 +77,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     >
       <div
         style={{
-          maxWidth: 1320,
+          maxWidth: 1280,
           width: '100%',
           margin: '0 auto',
           display: 'flex',
@@ -104,7 +112,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       >
         <div style={{ marginBottom: 22 }}>
           <span className="badge" style={{ marginBottom: 10 }}>
-            POSTGRESQL + FASTAPI AUTH
+            SUPABASE AUTH
           </span>
           <h1 style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.03em' }}>
             {mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}
@@ -232,6 +240,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               }}
             >
               ✕ {error}
+            </div>
+          )}
+
+          {info && (
+            <div
+              className="mono"
+              style={{
+                border: '1px solid var(--border)',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-subtle)',
+                padding: '9px 12px',
+                fontSize: 12,
+              }}
+            >
+              ✓ {info}
             </div>
           )}
 

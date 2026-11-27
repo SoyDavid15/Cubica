@@ -9,6 +9,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { apiUrl } from './lib/api';
+import { supabase } from './lib/supabase';
 import { AuthScreen } from './components/AuthScreen';
 import { NicheExplorer } from './components/NicheExplorer';
 import { TopicFinder } from './components/TopicFinder';
@@ -20,12 +21,12 @@ import {
   NichesApiResponse,
   TopicsApiResponse,
   VideoProject,
+  WorkflowStage,
 } from './types';
 
 type ActiveTab = 'niches' | 'topics' | 'workflow';
 
 const SETTINGS_KEY = 'mono_yt_settings_v1';
-const TOKEN_KEY = 'mono_yt_token_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
   youtubeApiKey: '',
@@ -34,17 +35,52 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
 };
 
+interface SupabaseProjectRow {
+  id: string;
+  user_id: string;
+  title: string;
+  niche: string;
+  stage: WorkflowStage;
+  source_label: string;
+  source_url: string | null;
+  hook: string;
+  script_body: string;
+  thumbnail_concept: string;
+  thumbnail_text: string;
+  checklist: VideoProject['checklist'] | null;
+  created_at: string;
+  updated_at: string;
+}
+
+function mapRowToProject(row: SupabaseProjectRow): VideoProject {
+  return {
+    id: row.id,
+    title: row.title,
+    niche: row.niche,
+    stage: row.stage,
+    sourceLabel: row.source_label,
+    sourceUrl: row.source_url ?? undefined,
+    hook: row.hook,
+    scriptBody: row.script_body,
+    thumbnailConcept: row.thumbnail_concept,
+    thumbnailText: row.thumbnail_text,
+    checklist: row.checklist ?? {
+      hookValidated: false,
+      thumbnailReady: false,
+      chaptersAdded: false,
+      tagsOptimized: false,
+    },
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('niches');
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const [token, setToken] = useState<string | null>(() =>
-    localStorage.getItem(TOKEN_KEY)
-  );
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [authChecking, setAuthChecking] = useState<boolean>(() =>
-    Boolean(localStorage.getItem(TOKEN_KEY))
-  );
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
 
   const [settings, setSettings] = useState<AppSettings>(() => {
     try {
@@ -75,65 +111,75 @@ export function App() {
     setTimeout(() => setToast(null), 2600);
   };
 
-  const handleLogout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    setToken(null);
-    setUser(null);
-    setProjects([]);
-  }, []);
-
   useEffect(() => {
-    if (!token) {
+    if (!supabase) {
       setAuthChecking(false);
       return;
     }
 
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(apiUrl('/api/auth/me'), {
-          headers: { Authorization: `Bearer ${token}` },
+    supabase.auth.getSession().then(({ data }) => {
+      const u = data.session?.user;
+      if (u) {
+        setUser({
+          id: u.id,
+          email: u.email || '',
+          name:
+            (u.user_metadata?.name as string) ||
+            (u.email ? u.email.split('@')[0] : 'Creador'),
         });
-        if (!res.ok) {
-          if (!cancelled) handleLogout();
-          return;
-        }
-        const me = (await res.json()) as AuthUser;
-        if (!cancelled) {
-          setUser(me);
-        }
-      } catch {
-        if (!cancelled) handleLogout();
-      } finally {
-        if (!cancelled) setAuthChecking(false);
       }
-    })();
+      setAuthChecking(false);
+    });
+
+    const { data: subscription } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        const u = session?.user;
+        if (u) {
+          setUser({
+            id: u.id,
+            email: u.email || '',
+            name:
+              (u.user_metadata?.name as string) ||
+              (u.email ? u.email.split('@')[0] : 'Creador'),
+          });
+        } else {
+          setUser(null);
+          setProjects([]);
+        }
+      }
+    );
 
     return () => {
-      cancelled = true;
+      subscription.subscription.unsubscribe();
     };
-  }, [token, handleLogout]);
+  }, []);
+
+  const handleLogout = async () => {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setUser(null);
+    setProjects([]);
+  };
 
   const fetchProjects = useCallback(async () => {
-    if (!token) return;
-    try {
-      const res = await fetch(apiUrl('/api/projects'), {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const list = (await res.json()) as VideoProject[];
-        setProjects(list);
-      }
-    } catch {
-      // ignore transient network errors
+    if (!supabase || !user) return;
+    const { data, error } = await supabase
+      .from('video_projects')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('updated_at', { ascending: false });
+
+    if (!error && data) {
+      setProjects((data as SupabaseProjectRow[]).map(mapRowToProject));
     }
-  }, [token]);
+  }, [user]);
 
   useEffect(() => {
-    if (user && token) {
+    if (user) {
       fetchProjects();
     }
-  }, [user, token, fetchProjects]);
+  }, [user, fetchProjects]);
 
   const fetchNiches = useCallback(async () => {
     if (!user) return;
@@ -212,29 +258,44 @@ export function App() {
     sourceLabel: string;
     sourceUrl?: string;
   }) => {
-    if (!token) return;
-    try {
-      const res = await fetch(apiUrl('/api/projects'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          title: payload.title,
-          niche: payload.niche,
-          stage: 'idea',
-          sourceLabel: payload.sourceLabel,
-          sourceUrl: payload.sourceUrl ?? null,
-        }),
-      });
-      if (res.ok) {
-        const created = (await res.json()) as VideoProject;
-        setProjects((prev) => [created, ...prev]);
-        showToast('Tema guardado en PostgreSQL');
-      }
-    } catch {
-      showToast('Error al guardar el proyecto');
+    if (!supabase || !user) return;
+    const now = new Date().toISOString();
+    const newRow = {
+      id: `proj-${Date.now()}`,
+      user_id: user.id,
+      title: payload.title,
+      niche: payload.niche || 'General',
+      stage: 'idea',
+      source_label: payload.sourceLabel || 'Manual',
+      source_url: payload.sourceUrl ?? null,
+      hook: '',
+      script_body: '',
+      thumbnail_concept: '',
+      thumbnail_text: '',
+      checklist: {
+        hookValidated: false,
+        thumbnailReady: false,
+        chaptersAdded: false,
+        tagsOptimized: false,
+      },
+      created_at: now,
+      updated_at: now,
+    };
+
+    const { data, error } = await supabase
+      .from('video_projects')
+      .insert(newRow)
+      .select()
+      .single();
+
+    if (error) {
+      showToast('Error al guardar en Supabase');
+      return;
+    }
+
+    if (data) {
+      setProjects((prev) => [mapRowToProject(data as SupabaseProjectRow), ...prev]);
+      showToast('Tema guardado en Supabase');
     }
   };
 
@@ -247,33 +308,38 @@ export function App() {
   };
 
   const handleUpdateProject = async (updated: VideoProject) => {
+    const now = new Date().toISOString();
     setProjects((prev) =>
-      prev.map((p) =>
-        p.id === updated.id ? { ...updated, updatedAt: new Date().toISOString() } : p
-      )
+      prev.map((p) => (p.id === updated.id ? { ...updated, updatedAt: now } : p))
     );
-    if (!token) return;
-    try {
-      await fetch(apiUrl(`/api/projects/${encodeURIComponent(updated.id)}`), {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(updated),
-      });
-    } catch {
-      // ignore transient network errors
-    }
+    if (!supabase || !user) return;
+    await supabase
+      .from('video_projects')
+      .update({
+        title: updated.title,
+        niche: updated.niche,
+        stage: updated.stage,
+        source_label: updated.sourceLabel,
+        source_url: updated.sourceUrl ?? null,
+        hook: updated.hook,
+        script_body: updated.scriptBody,
+        thumbnail_concept: updated.thumbnailConcept,
+        thumbnail_text: updated.thumbnailText,
+        checklist: updated.checklist,
+        updated_at: now,
+      })
+      .eq('id', updated.id)
+      .eq('user_id', user.id);
   };
 
   const handleDeleteProject = async (id: string) => {
     setProjects((prev) => prev.filter((p) => p.id !== id));
-    if (token) {
-      await fetch(apiUrl(`/api/projects/${encodeURIComponent(id)}`), {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
+    if (supabase && user) {
+      await supabase
+        .from('video_projects')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', user.id);
     }
     showToast('Proyecto eliminado');
   };
@@ -295,7 +361,7 @@ export function App() {
     );
   }
 
-  if (!user || !token) {
+  if (!user) {
     return (
       <AuthScreen
         theme={settings.theme}
@@ -305,11 +371,6 @@ export function App() {
             theme: s.theme === 'light' ? 'dark' : 'light',
           }))
         }
-        onAuthenticated={(newToken, authUser) => {
-          localStorage.setItem(TOKEN_KEY, newToken);
-          setToken(newToken);
-          setUser(authUser);
-        }}
       />
     );
   }

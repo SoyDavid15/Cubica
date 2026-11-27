@@ -1,7 +1,7 @@
 export type ThemeMode = 'light' | 'dark';
 
 export interface AuthUser {
-  id: number;
+  id: string;
   name: string;
   email: string;
 }
