@@ -19,6 +19,7 @@ import {
   AppSettings,
   AuthUser,
   NichesApiResponse,
+  ThemeMode,
   TopicsApiResponse,
   VideoProject,
   WorkflowStage,
@@ -34,6 +35,23 @@ const DEFAULT_SETTINGS: AppSettings = {
   lang: 'es',
   theme: 'light',
 };
+
+interface SupabaseSettingsRow {
+  user_id: string;
+  youtube_api_key: string;
+  region_code: string;
+  lang: string;
+  theme: ThemeMode;
+}
+
+function readLocalSettings(): AppSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
 
 interface SupabaseProjectRow {
   id: string;
@@ -82,14 +100,7 @@ export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecking, setAuthChecking] = useState<boolean>(true);
 
-  const [settings, setSettings] = useState<AppSettings>(() => {
-    try {
-      const raw = localStorage.getItem(SETTINGS_KEY);
-      return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
-    } catch {
-      return DEFAULT_SETTINGS;
-    }
-  });
+  const [settings, setSettings] = useState<AppSettings>(readLocalSettings);
 
   const [projects, setProjects] = useState<VideoProject[]>([]);
   const [nichesData, setNichesData] = useState<NichesApiResponse | null>(null);
@@ -111,6 +122,7 @@ export function App() {
     setTimeout(() => setToast(null), 2600);
   };
 
+  // Sesión gestionada por Supabase Auth
   useEffect(() => {
     if (!supabase) {
       setAuthChecking(false);
@@ -161,6 +173,67 @@ export function App() {
     setUser(null);
     setProjects([]);
   };
+
+  // Carga la configuración de la cuenta desde Supabase; si aún no existe,
+  // siembra la fila con la configuración local del navegador (migración).
+  useEffect(() => {
+    if (!supabase || !user) return;
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (cancelled) return;
+
+      if (data) {
+        const row = data as SupabaseSettingsRow;
+        setSettings((s) => ({
+          ...s,
+          youtubeApiKey: row.youtube_api_key || s.youtubeApiKey,
+          regionCode: row.region_code || s.regionCode,
+          lang: row.lang || s.lang,
+          theme: row.theme || s.theme,
+        }));
+      } else {
+        const local = readLocalSettings();
+        await supabase.from('user_settings').upsert({
+          user_id: user.id,
+          youtube_api_key: local.youtubeApiKey,
+          region_code: local.regionCode,
+          lang: local.lang,
+          theme: local.theme,
+          updated_at: new Date().toISOString(),
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  // Guarda la configuración: en localStorage (carga instantánea) y en la
+  // cuenta de Supabase (persistente entre dispositivos y sesiones).
+  const persistSettings = useCallback(
+    (next: AppSettings) => {
+      setSettings(next);
+      if (supabase && user) {
+        supabase
+          .from('user_settings')
+          .upsert({
+            user_id: user.id,
+            youtube_api_key: next.youtubeApiKey,
+            region_code: next.regionCode,
+            lang: next.lang,
+            theme: next.theme,
+            updated_at: new Date().toISOString(),
+          });
+      }
+    },
+    [user]
+  );
 
   const fetchProjects = useCallback(async () => {
     if (!supabase || !user) return;
@@ -438,10 +511,10 @@ export function App() {
             <button
               className="btn btn-icon"
               onClick={() =>
-                setSettings((s) => ({
-                  ...s,
-                  theme: s.theme === 'light' ? 'dark' : 'light',
-                }))
+                persistSettings({
+                  ...settings,
+                  theme: settings.theme === 'light' ? 'dark' : 'light',
+                })
               }
               title="Alternar blanco / negro"
               aria-label="Alternar tema"
@@ -495,7 +568,7 @@ export function App() {
         <SettingsModal
           settings={settings}
           onSave={(next) => {
-            setSettings(next);
+            persistSettings(next);
             setTopicsData(null);
           }}
           onClose={() => setSettingsOpen(false)}

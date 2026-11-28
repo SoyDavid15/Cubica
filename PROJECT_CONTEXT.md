@@ -117,6 +117,10 @@ npm run build
 
 ## 6. Registro de Cambios (Changelog)
 
+### [2026-11-27] — Versión 1.3.0: Configuración de usuario persistente en Supabase
+- **Añadido**: Tabla `user_settings` en `supabase_schema.sql` (`user_id` PK -> `auth.users`, `youtube_api_key`, `region_code`, `lang`, `theme`) con políticas RLS propias (select/insert/update/delete con `auth.uid() = user_id`).
+- **Actualizado**: `src/App.tsx` — al iniciar sesión carga la configuración de la cuenta desde `user_settings` (si no existe, siembra la fila con la configuración local del navegador); `persistSettings()` guarda en localStorage y hace upsert en Supabase al conectar la YouTube API Key, cambiar región/idioma o alternar el tema. La configuración sobrevive al cierre de la app y sigue al usuario en cualquier dispositivo.
+
 ### [2026-11-27] — Versión 1.2.0: Migración de Login y BD a Supabase
 - **Eliminado**: Sistema propio de login SQL/JWT (`database.py`, `models.py`, `auth.py`, `docker-compose.yml` y rutas `/api/auth/*` y `/api/projects` del backend FastAPI).
 - **Añadido**: `src/lib/supabase.ts` y `supabase_schema.sql` para autenticación (`Supabase Auth`) y persistencia de `video_projects` con Row Level Security (RLS) directamente en Supabase.
