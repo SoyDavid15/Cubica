@@ -13,11 +13,15 @@ export type WorkflowStage =
   | 'production'
   | 'published';
 
+export type AiProvider = 'openai' | 'anthropic' | 'gemini' | 'deepseek' | 'groq';
+
 export interface AppSettings {
   youtubeApiKey: string;
   regionCode: string;
   lang: string;
   theme: ThemeMode;
+  aiKeys: Partial<Record<AiProvider, string>>;
+  aiModels: Partial<Record<AiProvider, string>>;
 }
 
 export interface NicheSummary {
@@ -94,6 +98,27 @@ export interface TopicsApiResponse {
   suggestions: string[];
   reddit: RedditTopic[];
   hackerNews: HackerNewsTopic[];
+}
+
+export interface AiTopic {
+  title: string;
+  angle: string;
+  demand: 'Alta' | 'Media' | 'Baja';
+  keywords: string[];
+  why: string;
+  evidence?: string;
+}
+
+export interface AiAnalysisApiResponse {
+  query: string;
+  provider: AiProvider;
+  model?: string;
+  lang: string;
+  summary: string;
+  opportunities: AiTopic[];
+  gaps: string[];
+  keywords: string[];
+  error?: string;
 }
 
 export interface VideoProject {

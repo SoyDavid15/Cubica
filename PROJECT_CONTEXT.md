@@ -117,6 +117,15 @@ npm run build
 
 ## 6. Registro de Cambios (Changelog)
 
+### [2026-11-29] — Versión 1.4.0: Análisis IA de resultados + Modelos de IA en Ajustes
+- **Añadido**: `src/lib/aiModels.ts` — catálogo de versiones de modelo por proveedor (OpenAI, Anthropic, Gemini, DeepSeek, Groq) con `resolveAiModel()`.
+- **Actualizado**: `src/types.ts` — `AppSettings.aiModels` (versión de modelo elegida por proveedor), `AiTopic.evidence` (dato real que respalda cada propuesta) y `AiAnalysisApiResponse` (summary, opportunities, gaps, keywords).
+- **Actualizado**: `src/components/SettingsModal.tsx` — sección **Ajustes** con pestañas "YouTube" y "Modelos de IA": claves por proveedor (campo enmascarado) + **selector de versión del modelo** por proveedor.
+- **Actualizado**: `src/App.tsx` — `fetchAiAnalysis()` envía los **resultados reales** de la búsqueda (outliers de YouTube, Reddit, Hacker News, sugerencias y keywords) a `POST /api/ai-analysis` junto a proveedor, versión de modelo, idioma y región; la respuesta de la IA respeta el **idioma elegido en el buscador**; claves/modelos cargados y persistidos en `user_settings` de Supabase (`ai_keys`, `ai_models`).
+- **Actualizado**: `src/components/TopicFinder.tsx` — sección única "ANÁLISIS IA DE LOS RESULTADOS" (eliminadas secciones IA duplicadas): selector de proveedor y versión, badge de idioma, resumen del análisis, oportunidades con `DATO:` de evidencia y keywords clicables, huecos detectados y términos emergentes; botón "Al flujo" por oportunidad.
+- **Actualizado**: `supabase_schema.sql` — columnas `ai_keys` y `ai_models` (jsonb) en `user_settings` (con `add column if not exists`).
+- **Verificado**: `npm run build` (tsc + vite) sin errores.
+
 ### [2026-11-27] — Versión 1.3.0: Configuración de usuario persistente en Supabase
 - **Añadido**: Tabla `user_settings` en `supabase_schema.sql` (`user_id` PK -> `auth.users`, `youtube_api_key`, `region_code`, `lang`, `theme`) con políticas RLS propias (select/insert/update/delete con `auth.uid() = user_id`).
 - **Actualizado**: `src/App.tsx` — al iniciar sesión carga la configuración de la cuenta desde `user_settings` (si no existe, siembra la fila con la configuración local del navegador); `persistSettings()` guarda en localStorage y hace upsert en Supabase al conectar la YouTube API Key, cambiar región/idioma o alternar el tema. La configuración sobrevive al cierre de la app y sigue al usuario en cualquier dispositivo.

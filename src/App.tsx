@@ -9,6 +9,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { apiUrl } from './lib/api';
+import { resolveAiModel } from './lib/aiModels';
 import { supabase } from './lib/supabase';
 import { AuthScreen } from './components/AuthScreen';
 import { NicheExplorer } from './components/NicheExplorer';
@@ -16,6 +17,8 @@ import { TopicFinder } from './components/TopicFinder';
 import { WorkflowBoard } from './components/WorkflowBoard';
 import { SettingsModal } from './components/SettingsModal';
 import {
+  AiProvider,
+  AiAnalysisApiResponse,
   AppSettings,
   AuthUser,
   NichesApiResponse,
@@ -34,11 +37,15 @@ const DEFAULT_SETTINGS: AppSettings = {
   regionCode: 'ES',
   lang: 'es',
   theme: 'light',
+  aiKeys: {},
+  aiModels: {},
 };
 
 interface SupabaseSettingsRow {
   user_id: string;
   youtube_api_key: string;
+  ai_keys: Partial<Record<AiProvider, string>> | null;
+  ai_models: Partial<Record<AiProvider, string>> | null;
   region_code: string;
   lang: string;
   theme: ThemeMode;
@@ -47,7 +54,14 @@ interface SupabaseSettingsRow {
 function readLocalSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      aiKeys: { ...(parsed.aiKeys ?? {}) },
+      aiModels: { ...(parsed.aiModels ?? {}) },
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -110,6 +124,9 @@ export function App() {
   const [topicOrder, setTopicOrder] = useState<'viewCount' | 'relevance' | 'date'>('viewCount');
   const [topicsData, setTopicsData] = useState<TopicsApiResponse | null>(null);
   const [topicsLoading, setTopicsLoading] = useState(false);
+  const [aiProvider, setAiProvider] = useState<AiProvider>('openai');
+  const [aiAnalysisData, setAiAnalysisData] = useState<AiAnalysisApiResponse | null>(null);
+  const [aiAnalysisLoading, setAiAnalysisLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -193,6 +210,8 @@ export function App() {
         setSettings((s) => ({
           ...s,
           youtubeApiKey: row.youtube_api_key || s.youtubeApiKey,
+          aiKeys: { ...s.aiKeys, ...(row.ai_keys ?? {}) },
+          aiModels: { ...s.aiModels, ...(row.ai_models ?? {}) },
           regionCode: row.region_code || s.regionCode,
           lang: row.lang || s.lang,
           theme: row.theme || s.theme,
@@ -202,6 +221,8 @@ export function App() {
         await supabase.from('user_settings').upsert({
           user_id: user.id,
           youtube_api_key: local.youtubeApiKey,
+          ai_keys: local.aiKeys ?? {},
+          ai_models: local.aiModels ?? {},
           region_code: local.regionCode,
           lang: local.lang,
           theme: local.theme,
@@ -225,6 +246,8 @@ export function App() {
           .upsert({
             user_id: user.id,
             youtube_api_key: next.youtubeApiKey,
+            ai_keys: next.aiKeys ?? {},
+            ai_models: next.aiModels ?? {},
             region_code: next.regionCode,
             lang: next.lang,
             theme: next.theme,
@@ -280,10 +303,15 @@ export function App() {
   }, [user, settings.youtubeApiKey, settings.regionCode, settings.lang]);
 
   const fetchTopics = useCallback(
-    async (q: string, ord: 'viewCount' | 'relevance' | 'date' = topicOrder) => {
+    async (
+      q: string,
+      ord: 'viewCount' | 'relevance' | 'date' = topicOrder,
+      langOverride?: string
+    ) => {
       setTopicsLoading(true);
       setTopicQuery(q);
       setTopicOrder(ord);
+      const effectiveLang = langOverride ?? settings.lang;
       try {
         const headers: Record<string, string> = {};
         if (settings.youtubeApiKey) {
@@ -293,7 +321,7 @@ export function App() {
           apiUrl(
             `/api/topics?q=${encodeURIComponent(q)}&region=${encodeURIComponent(
               settings.regionCode
-            )}&lang=${encodeURIComponent(settings.lang)}&order=${ord}`
+            )}&lang=${encodeURIComponent(effectiveLang)}&order=${ord}`
           ),
           { headers }
         );
@@ -323,6 +351,104 @@ export function App() {
   const handleSelectNiche = (query: string) => {
     setActiveTab('topics');
     fetchTopics(query, 'viewCount');
+  };
+
+  // Cambia el idioma de búsqueda de temas desde la propia sección:
+  // persiste en la cuenta y relanza la búsqueda con el idioma elegido.
+  const handleTopicLangChange = (lang: string) => {
+    persistSettings({ ...settings, lang });
+    fetchTopics(topicQuery, topicOrder, lang);
+  };
+
+  // Analiza los resultados reales de la búsqueda actual con el modelo de IA
+  // elegido, usando la clave y la versión de modelo guardadas en Ajustes.
+  const fetchAiAnalysis = useCallback(
+    async (query: string, provider: AiProvider) => {
+      setAiProvider(provider);
+      setAiAnalysisLoading(true);
+      try {
+        // Resumen compacto de los resultados reales ya obtenidos
+        const results = topicsData
+          ? {
+              youtube: (topicsData.youtube.videos || []).slice(0, 12).map((v) => ({
+                title: v.title,
+                channel: v.channelTitle,
+                views: v.views,
+                outlierScore: v.outlierScore,
+                viewsPerDay: v.viewsPerDay,
+              })),
+              reddit: (topicsData.reddit || []).slice(0, 6).map((r) => ({
+                title: r.title,
+                subreddit: r.subreddit,
+                score: r.score,
+                comments: r.comments,
+              })),
+              hackerNews: (topicsData.hackerNews || []).slice(0, 5).map((h) => ({
+                title: h.title,
+                points: h.points,
+                comments: h.comments,
+              })),
+              suggestions: (topicsData.suggestions || []).slice(0, 12),
+              topKeywords: (topicsData.youtube.topKeywords || []).slice(0, 10),
+            }
+          : {};
+
+        const res = await fetch(apiUrl('/api/ai-analysis'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query,
+            provider,
+            apiKey: (settings.aiKeys?.[provider] || '').trim(),
+            model: resolveAiModel(provider, settings.aiModels?.[provider]),
+            lang: settings.lang,
+            region: settings.regionCode,
+            results,
+          }),
+        });
+        if (res.ok) {
+          const json = (await res.json()) as AiAnalysisApiResponse;
+          setAiAnalysisData(json);
+        } else {
+          const err = (await res.json().catch(() => ({}))) as { detail?: string };
+          setAiAnalysisData({
+            query,
+            provider,
+            lang: settings.lang,
+            summary: '',
+            opportunities: [],
+            gaps: [],
+            keywords: [],
+            error: err.detail || 'No se pudo analizar con IA.',
+          });
+        }
+      } catch {
+        setAiAnalysisData({
+          query,
+          provider,
+          lang: settings.lang,
+          summary: '',
+          opportunities: [],
+          gaps: [],
+          keywords: [],
+          error: 'No se pudo contactar con el servidor.',
+        });
+      } finally {
+        setAiAnalysisLoading(false);
+      }
+    },
+    [topicsData, settings.aiKeys, settings.aiModels, settings.lang, settings.regionCode]
+  );
+
+  const handleAiProviderChange = (provider: AiProvider) => {
+    setAiProvider(provider);
+  };
+
+  const handleAiModelChange = (provider: AiProvider, model: string) => {
+    persistSettings({
+      ...settings,
+      aiModels: { ...(settings.aiModels ?? {}), [provider]: model },
+    });
   };
 
   const handleCreateProjectFromTopic = async (payload: {
@@ -496,7 +622,7 @@ export function App() {
               title="Configurar YouTube API y otras fuentes"
             >
               <Settings size={13} />
-              <span>APIs</span>
+              <span>Ajustes</span>
               <span
                 className="mono"
                 style={{
@@ -547,9 +673,19 @@ export function App() {
           <TopicFinder
             query={topicQuery}
             order={topicOrder}
+            lang={settings.lang}
+            regionCode={settings.regionCode}
             data={topicsData}
             loading={topicsLoading}
             onSearch={fetchTopics}
+            onLangChange={handleTopicLangChange}
+            aiProvider={aiProvider}
+            aiModel={resolveAiModel(aiProvider, settings.aiModels?.[aiProvider])}
+            aiAnalysis={aiAnalysisData}
+            aiLoading={aiAnalysisLoading}
+            onAiAnalysis={fetchAiAnalysis}
+            onAiProviderChange={handleAiProviderChange}
+            onAiModelChange={handleAiModelChange}
             onCreateProject={handleCreateProjectFromTopic}
           />
         )}

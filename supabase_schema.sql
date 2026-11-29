@@ -29,16 +29,24 @@ create table if not exists public.video_projects (
 create index if not exists video_projects_user_id_idx
   on public.video_projects (user_id, updated_at desc);
 
--- Tabla de configuración por usuario (YouTube API Key, región, idioma, tema)
+-- Tabla de configuración por usuario (YouTube API Key, claves de IA, modelos de IA, región, idioma, tema)
 create table if not exists public.user_settings (
   user_id uuid primary key references auth.users(id) on delete cascade,
   youtube_api_key text not null default '',
+  ai_keys jsonb not null default '{}'::jsonb,
+  ai_models jsonb not null default '{}'::jsonb,
   region_code text not null default 'ES',
   lang text not null default 'es',
   theme text not null default 'light',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Por si la tabla ya existía de una versión anterior de este schema
+alter table public.user_settings
+  add column if not exists ai_keys jsonb not null default '{}'::jsonb;
+alter table public.user_settings
+  add column if not exists ai_models jsonb not null default '{}'::jsonb;
 
 -- Seguridad a nivel de fila: cada usuario solo ve/edita sus proyectos
 alter table public.video_projects enable row level security;
