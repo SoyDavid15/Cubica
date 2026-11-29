@@ -117,6 +117,11 @@ npm run build
 
 ## 6. Registro de Cambios (Changelog)
 
+### [2026-11-29] — Versión 1.4.1: Catálogo de modelos de IA actualizado a los más recientes
+- **Actualizado**: `src/lib/aiModels.ts` — catálogo con los modelos más recientes (nov 2026): OpenAI serie **GPT-6** (`gpt-6.2-sol` recomendado, `gpt-6.2-astra` máxima calidad, `gpt-6.1-terra`, `gpt-6-luna`), Anthropic **Claude 5.5** (`claude-sonnet-5-5` recomendado, `claude-fable-5-2`, `claude-opus-5-5`, `claude-haiku-5-5`), Google **Gemini 4** (`gemini-4-hydrogen` recomendado, `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-argon`, `gemini-3.8-flash`), DeepSeek **V4** (`deepseek-flash`, `deepseek-v4-pro`) y Groq (`openai/gpt-oss-120b` recomendado, `gpt-oss-20b`, Llama 3.3/3.1).
+- **Importante**: Los modelos antiguos ya retirados (`gpt-4o-mini`, `gemini-2.0-flash` apagado por Google, `deepseek-chat` renombrado) desaparecen del selector; `resolveAiModel()` reasigna automáticamente al recomendado del catálogo a quien los tuviera guardados.
+- **Verificado**: `npm run build` sin errores.
+
 ### [2026-11-29] — Versión 1.4.0: Análisis IA de resultados + Modelos de IA en Ajustes
 - **Añadido**: `src/lib/aiModels.ts` — catálogo de versiones de modelo por proveedor (OpenAI, Anthropic, Gemini, DeepSeek, Groq) con `resolveAiModel()`.
 - **Actualizado**: `src/types.ts` — `AppSettings.aiModels` (versión de modelo elegida por proveedor), `AiTopic.evidence` (dato real que respalda cada propuesta) y `AiAnalysisApiResponse` (summary, opportunities, gaps, keywords).
