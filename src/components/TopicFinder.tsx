@@ -47,6 +47,7 @@ const AI_PROVIDERS: Array<{ id: AiProvider; label: string }> = [
   { id: 'gemini', label: 'Gemini' },
   { id: 'deepseek', label: 'DeepSeek' },
   { id: 'groq', label: 'Groq' },
+  { id: 'nvidia', label: 'NVIDIA NIM' },
 ];
 
 function formatCompact(num: number): string {
@@ -301,6 +302,14 @@ export const TopicFinder: React.FC<TopicFinderProps> = ({
                               >
                                 DEMANDA {topic.demand.toUpperCase()}
                               </span>
+                              {topic.channelFit && (
+                                <span
+                                  className={`badge ${topic.channelFit === 'Alta' ? 'badge-solid' : ''}`}
+                                  title="Encaje estimado con tu canal"
+                                >
+                                  ENCAJE {topic.channelFit.toUpperCase()}
+                                </span>
+                              )}
                               <span
                                 className="mono"
                                 style={{ fontSize: 11, color: 'var(--fg-muted)' }}

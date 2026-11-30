@@ -34,6 +34,9 @@ export const NicheExplorer: React.FC<NicheExplorerProps> = ({
     <div>
       <div className="section-header">
         <div>
+          <div className="kicker" style={{ marginBottom: 8 }}>
+            DESCUBRIMIENTO
+          </div>
           <h1 className="section-title">Explorador de Nichos</h1>
           <p className="section-subtitle">
             Detecta categorías con tracción real y cruza señales de YouTube y
@@ -47,9 +50,10 @@ export const NicheExplorer: React.FC<NicheExplorerProps> = ({
               type="text"
               className="input"
               style={{ width: 260 }}
-              placeholder="Explorar nicho personalizado..."
+              placeholder="Explorar nicho personalizado…"
               value={customQuery}
               onChange={(e) => setCustomQuery(e.target.value)}
+              aria-label="Nicho personalizado"
             />
             <button type="submit" className="btn btn-primary">
               <Search size={14} /> Analizar
@@ -77,7 +81,7 @@ export const NicheExplorer: React.FC<NicheExplorerProps> = ({
         <div className="notice">
           <span>
             Modo Demo activo para métricas de YouTube. Agrega tu YouTube Data API
-            v3 Key en <strong>APIs</strong> para datos en vivo de tu región.
+            v3 Key en <strong>Ajustes</strong> para datos en vivo de tu región.
           </span>
           <span className="badge">DEMO + WIKI LIVE</span>
         </div>
@@ -91,37 +95,41 @@ export const NicheExplorer: React.FC<NicheExplorerProps> = ({
               alignItems: 'center',
               justifyContent: 'space-between',
               marginBottom: 12,
+              gap: 10,
             }}
           >
-            <span className="mono" style={{ fontSize: 11, color: 'var(--fg-muted)' }}>
+            <span className="kicker">
               NICHOS DESTACADOS ({data?.niches.length ?? 0})
             </span>
-            <span className="mono" style={{ fontSize: 11, color: 'var(--fg-muted)' }}>
-              REGIÓN: {data?.regionCode ?? 'ES'}
-            </span>
+            <span className="badge">REGIÓN {data?.regionCode ?? 'ES'}</span>
           </div>
 
           <div className="grid-2">
             {(data?.niches ?? []).map((niche) => (
               <div
                 key={niche.id}
-                className="card card-interactive"
+                className="card card-interactive rise-in"
                 onClick={() => onSelectNiche(niche.query)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectNiche(niche.query);
+                  }
+                }}
               >
                 <div className="card-header">
-                  <div>
-                    <h3 style={{ fontSize: 16, fontWeight: 600 }}>{niche.name}</h3>
-                    <span
-                      className="mono"
-                      style={{ fontSize: 11, color: 'var(--fg-muted)' }}
-                    >
+                  <div style={{ minWidth: 0 }}>
+                    <h3 style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.02em' }}>
+                      {niche.name}
+                    </h3>
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--fg-muted)' }}>
                       {niche.query}
                     </span>
                   </div>
                   <span
-                    className={`badge ${
-                      niche.momentum === 'Viral' ? 'badge-solid' : ''
-                    }`}
+                    className={`badge ${niche.momentum === 'Viral' ? 'badge-solid' : ''}`}
                   >
                     {niche.momentum}
                   </span>
@@ -130,9 +138,7 @@ export const NicheExplorer: React.FC<NicheExplorerProps> = ({
                 <div className="metric-row">
                   <div>
                     <div className="metric-label">Vistas Prom.</div>
-                    <div className="metric-value">
-                      {formatCompact(niche.avgViews)}
-                    </div>
+                    <div className="metric-value">{formatCompact(niche.avgViews)}</div>
                   </div>
                   <div>
                     <div className="metric-label">Engagement</div>
@@ -166,7 +172,7 @@ export const NicheExplorer: React.FC<NicheExplorerProps> = ({
                       </span>
                     ))}
                   </div>
-                  <ArrowRight size={15} />
+                  <ArrowRight size={15} style={{ flexShrink: 0 }} />
                 </div>
               </div>
             ))}
@@ -182,17 +188,15 @@ export const NicheExplorer: React.FC<NicheExplorerProps> = ({
               marginBottom: 12,
             }}
           >
-            <span className="mono" style={{ fontSize: 11, color: 'var(--fg-muted)' }}>
-              PULSO WIKIPEDIA (LIVE)
-            </span>
+            <span className="kicker">PULSO WIKIPEDIA (LIVE)</span>
             <TrendingUp size={13} />
           </div>
 
           <div className="list-stack">
             {(data?.wikiTrending ?? []).length === 0 ? (
-              <div className="list-item" style={{ color: 'var(--fg-muted)' }}>
+              <div className="list-item" style={{ color: 'var(--fg-muted)', fontSize: 13 }}>
                 {loading
-                  ? 'Cargando tendencias...'
+                  ? 'Cargando tendencias…'
                   : 'Sin datos de Wikipedia disponibles en este momento.'}
               </div>
             ) : (
@@ -203,20 +207,14 @@ export const NicheExplorer: React.FC<NicheExplorerProps> = ({
                   style={{ cursor: 'pointer', alignItems: 'center' }}
                   onClick={() => onSelectNiche(item.article)}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                     <span
                       className="mono"
-                      style={{
-                        fontSize: 11,
-                        color: 'var(--fg-muted)',
-                        width: 20,
-                      }}
+                      style={{ fontSize: 11, color: 'var(--fg-subtle)', width: 20, flexShrink: 0 }}
                     >
                       {String(item.rank).padStart(2, '0')}
                     </span>
-                    <span style={{ fontSize: 13, fontWeight: 500 }}>
-                      {item.article}
-                    </span>
+                    <span style={{ fontSize: 13, fontWeight: 500 }}>{item.article}</span>
                   </div>
                   <span className="mono" style={{ fontSize: 11, color: 'var(--fg-muted)' }}>
                     {formatCompact(item.views)}

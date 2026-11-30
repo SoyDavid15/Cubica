@@ -67,24 +67,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   };
 
   return (
-    <div
-      className="app-shell"
-      style={{
-        minHeight: '100vh',
-        justifyContent: 'space-between',
-        padding: 24,
-      }}
-    >
-      <div
-        style={{
-          maxWidth: 1280,
-          width: '100%',
-          margin: '0 auto',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
+    <div className="auth-shell">
+      <header className="auth-topbar">
         <div className="brand">
           <div className="brand-mark">M/</div>
           <span>MONO STUDIO</span>
@@ -92,198 +76,191 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         <button
           className="btn btn-icon"
           onClick={onToggleTheme}
-          title="Alternar blanco / negro"
+          title="Alternar claro / oscuro"
           aria-label="Alternar tema"
         >
           {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
         </button>
-      </div>
+      </header>
 
-      <div
-        style={{
-          width: '100%',
-          maxWidth: 420,
-          margin: '40px auto',
-          border: '1px solid var(--border)',
-          borderRadius: 'var(--radius-lg)',
-          background: 'var(--bg)',
-          padding: 30,
-        }}
-      >
-        <div style={{ marginBottom: 22 }}>
-          <span className="badge" style={{ marginBottom: 10 }}>
-            SUPABASE AUTH
-          </span>
-          <h1 style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.03em' }}>
-            {mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}
-          </h1>
-          <p style={{ fontSize: 13, color: 'var(--fg-muted)', marginTop: 4 }}>
-            Accede a tu estudio minimalista de nichos, tendencias y guiones.
-          </p>
-        </div>
+      <main className="auth-main">
+        {/* Panel de marca */}
+        <section className="auth-brand-pane" aria-hidden="true">
+          <div>
+            <div className="kicker" style={{ marginBottom: 18 }}>
+              YOUTUBE CREATOR WORKFLOW
+            </div>
+            <h1 className="auth-display">
+              Del hallazgo
+              <br />
+              al estreno.
+            </h1>
+            <p className="auth-lede">
+              Nichos con tracción real, outliers validados en múltiples fuentes
+              y un pipeline de producción que lleva cada idea hasta su
+              publicación.
+            </p>
+            <div className="auth-specs">
+              <div className="auth-spec-row">
+                <span className="kicker">01</span>
+                <span>Nichos con pulso en vivo</span>
+              </div>
+              <div className="auth-spec-row">
+                <span className="kicker">02</span>
+                <span>Outlier Score vistas/suscriptores</span>
+              </div>
+              <div className="auth-spec-row">
+                <span className="kicker">03</span>
+                <span>Autocomplete · Reddit · Hacker News</span>
+              </div>
+              <div className="auth-spec-row">
+                <span className="kicker">04</span>
+                <span>Pipeline Idea → Publicado</span>
+              </div>
+            </div>
+          </div>
+        </section>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            border: '1px solid var(--border)',
-            borderRadius: 'var(--radius-md)',
-            padding: 3,
-            background: 'var(--bg-subtle)',
-            marginBottom: 20,
-          }}
-        >
-          <button
-            type="button"
-            className={`nav-tab ${mode === 'login' ? 'active' : ''}`}
-            style={{ justifyContent: 'center', padding: '9px 12px' }}
-            onClick={() => {
-              setMode('login');
-              setError(null);
-            }}
-          >
-            Entrar
-          </button>
-          <button
-            type="button"
-            className={`nav-tab ${mode === 'register' ? 'active' : ''}`}
-            style={{ justifyContent: 'center', padding: '9px 12px' }}
-            onClick={() => {
-              setMode('register');
-              setError(null);
-            }}
-          >
-            Registrarse
-          </button>
-        </div>
+        {/* Panel de formulario */}
+        <section className="auth-form-pane">
+          <div className="auth-card rise-in">
+            <div style={{ marginBottom: 20 }}>
+              <div className="kicker" style={{ marginBottom: 8 }}>
+                {mode === 'login' ? 'ACCESO' : 'REGISTRO'}
+              </div>
+              <h2 className="auth-title">
+                {mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}
+              </h2>
+              <p className="auth-subtitle">
+                Accede a tu estudio de nichos, tendencias y guiones.
+              </p>
+            </div>
 
-        <form
-          onSubmit={handleSubmit}
-          style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
-        >
-          {mode === 'register' && (
-            <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: 11,
-                  fontWeight: 600,
-                  marginBottom: 6,
+            <div className="auth-mode-switch" role="tablist" aria-label="Modo de acceso">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'login'}
+                className={`nav-tab ${mode === 'login' ? 'active' : ''}`}
+                style={{ justifyContent: 'center', padding: '8px 12px' }}
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
                 }}
               >
-                NOMBRE
-              </label>
-              <input
-                type="text"
-                className="input"
-                placeholder="Tu nombre o canal"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                minLength={2}
-              />
+                Entrar
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'register'}
+                className={`nav-tab ${mode === 'register' ? 'active' : ''}`}
+                style={{ justifyContent: 'center', padding: '8px 12px' }}
+                onClick={() => {
+                  setMode('register');
+                  setError(null);
+                }}
+              >
+                Registrarse
+              </button>
             </div>
-          )}
 
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: 11,
-                fontWeight: 600,
-                marginBottom: 6,
-              }}
+            <form
+              onSubmit={handleSubmit}
+              style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
             >
-              CORREO ELECTRÓNICO
-            </label>
-            <input
-              type="email"
-              className="input"
-              placeholder="creador@ejemplo.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
+              {mode === 'register' && (
+                <div>
+                  <label className="field-label" htmlFor="auth-name">
+                    Nombre
+                  </label>
+                  <input
+                    id="auth-name"
+                    type="text"
+                    className="input"
+                    placeholder="Tu nombre o canal"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    minLength={2}
+                    autoComplete="name"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="field-label" htmlFor="auth-email">
+                  Correo electrónico
+                </label>
+                <input
+                  id="auth-email"
+                  type="email"
+                  className="input"
+                  placeholder="creador@ejemplo.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  autoComplete="email"
+                />
+              </div>
+
+              <div>
+                <label className="field-label" htmlFor="auth-password">
+                  Contraseña
+                </label>
+                <input
+                  id="auth-password"
+                  type="password"
+                  className="input"
+                  placeholder={mode === 'register' ? 'Mínimo 6 caracteres' : '••••••••'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={mode === 'register' ? 6 : 1}
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                />
+              </div>
+
+              {error && (
+                <div className="auth-alert auth-alert-error" role="alert">
+                  {error}
+                </div>
+              )}
+
+              {info && (
+                <div className="auth-alert auth-alert-info" role="status">
+                  {info}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={loading}
+                style={{ marginTop: 4, padding: '10px 16px' }}
+              >
+                {loading
+                  ? 'Procesando…'
+                  : mode === 'login'
+                    ? 'Entrar al estudio'
+                    : 'Crear cuenta'}
+                {!loading && <ArrowRight size={14} />}
+              </button>
+
+              <p className="auth-legal">
+                Autenticación gestionada por Supabase Auth. Tus proyectos se
+                guardan en la nube con Row Level Security.
+              </p>
+            </form>
           </div>
+        </section>
+      </main>
 
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: 11,
-                fontWeight: 600,
-                marginBottom: 6,
-              }}
-            >
-              CONTRASEÑA
-            </label>
-            <input
-              type="password"
-              className="input"
-              placeholder={mode === 'register' ? 'Mínimo 6 caracteres' : '••••••••'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={mode === 'register' ? 6 : 1}
-            />
-          </div>
-
-          {error && (
-            <div
-              className="mono"
-              style={{
-                border: '1px solid var(--border-strong)',
-                borderRadius: 'var(--radius-md)',
-                background: 'var(--bg-subtle)',
-                padding: '9px 12px',
-                fontSize: 12,
-              }}
-            >
-              ✕ {error}
-            </div>
-          )}
-
-          {info && (
-            <div
-              className="mono"
-              style={{
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-md)',
-                background: 'var(--bg-subtle)',
-                padding: '9px 12px',
-                fontSize: 12,
-              }}
-            >
-              ✓ {info}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            className="btn btn-primary"
-            style={{ width: '100%', padding: '10px 14px', marginTop: 4 }}
-            disabled={loading}
-          >
-            {loading
-              ? 'Procesando...'
-              : mode === 'login'
-              ? 'Entrar al Studio'
-              : 'Crear cuenta'}
-            <ArrowRight size={14} />
-          </button>
-        </form>
-      </div>
-
-      <div
-        className="mono"
-        style={{
-          textAlign: 'center',
-          fontSize: 11,
-          color: 'var(--fg-muted)',
-        }}
-      >
-        MONO STUDIO // YOUTUBE WORKFLOW ENGINE
-      </div>
+      <footer className="auth-footer">
+        <span className="kicker">
+          MONO STUDIO — NICHO · OUTLIER · PIPELINE
+        </span>
+      </footer>
     </div>
   );
 };

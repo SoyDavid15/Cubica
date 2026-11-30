@@ -5,6 +5,15 @@ export interface AiModelOption {
   label: string;
 }
 
+export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  gemini: 'Gemini',
+  deepseek: 'DeepSeek',
+  groq: 'Groq',
+  nvidia: 'NVIDIA NIM',
+};
+
 /**
  * Catálogo de versiones de modelo por proveedor.
  * Actualizado a noviembre de 2026 con los modelos más recientes:
@@ -13,6 +22,7 @@ export interface AiModelOption {
  * - Google: Gemini 4 (carbon, neon, hydrogen, argon) + 3.8 Flash
  * - DeepSeek: V4.1 Flash y V4 Pro
  * - Groq: GPT-OSS y Llama 3.x
+ * - NVIDIA NIM: Nemotron 3 / 3.5 y Llama 3.3
  * Nota: los modelos antiguos guardados por el usuario se resuelven
  * automáticamente al primer modelo del catálogo (resolveAiModel).
  */
@@ -45,6 +55,21 @@ export const AI_MODEL_CATALOG: Record<AiProvider, AiModelOption[]> = {
     { id: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B (ultrarrápido)' },
     { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B' },
     { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B (instantáneo)' },
+  ],
+  nvidia: [
+    {
+      id: 'nvidia/nemotron-3.5-bolt-e4b',
+      label: 'Nemotron 3.5 Bolt E4B (recomendado)',
+    },
+    {
+      id: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+      label: 'Nemotron 3.5 Lightning 30B (rápido)',
+    },
+    {
+      id: 'nvidia/nemotron-3-super-120b-a12b',
+      label: 'Nemotron 3 Super 120B (máxima calidad)',
+    },
+    { id: 'meta/llama-3.3-70b-instruct', label: 'Llama 3.3 70B Instruct' },
   ],
 };
 

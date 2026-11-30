@@ -38,6 +38,12 @@ const AI_PROVIDERS: Array<{
     console: 'platform.deepseek.com',
   },
   { id: 'groq', label: 'Groq — Llama', placeholder: 'gsk_...', console: 'console.groq.com' },
+  {
+    id: 'nvidia',
+    label: 'NVIDIA NIM — Nemotron',
+    placeholder: 'nvapi-...',
+    console: 'build.nvidia.com',
+  },
 ];
 
 const KeyField: React.FC<{
@@ -426,9 +432,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   CONSEJO
                 </div>
                 <p style={{ fontSize: 11, color: 'var(--fg-muted)', margin: 0 }}>
-                  Con una sola clave activa basta. OpenAI (gpt-4o-mini) y
-                  Gemini (2.0 Flash) son las opciones más económicas para
-                  empezar; Groq ofrece Llama con capa gratuita.
+                  Con una sola clave activa basta. NVIDIA NIM ofrece una capa
+                  de prueba gratuita sin tarjeta; genera tu clave en
+                  build.nvidia.com/settings y guárdala aquí.
                 </p>
               </div>
             </>

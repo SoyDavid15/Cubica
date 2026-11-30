@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Bot,
   Compass,
   Flame,
   Kanban,
@@ -12,6 +13,8 @@ import { apiUrl } from './lib/api';
 import { resolveAiModel } from './lib/aiModels';
 import { supabase } from './lib/supabase';
 import { AuthScreen } from './components/AuthScreen';
+import { AssistantChat } from './components/AssistantChat';
+import { NicheTrends } from './components/NicheTrends';
 import { NicheExplorer } from './components/NicheExplorer';
 import { TopicFinder } from './components/TopicFinder';
 import { WorkflowBoard } from './components/WorkflowBoard';
@@ -19,8 +22,11 @@ import { SettingsModal } from './components/SettingsModal';
 import {
   AiProvider,
   AiAnalysisApiResponse,
+  AiIntentApiResponse,
   AppSettings,
+  AssistantContext,
   AuthUser,
+  ChannelContextApiResponse,
   NichesApiResponse,
   ThemeMode,
   TopicsApiResponse,
@@ -28,9 +34,10 @@ import {
   WorkflowStage,
 } from './types';
 
-type ActiveTab = 'niches' | 'topics' | 'workflow';
+type ActiveTab = 'assistant' | 'niches' | 'topics' | 'workflow';
 
 const SETTINGS_KEY = 'mono_yt_settings_v1';
+const ASSISTANT_CONTEXT_KEY = 'mono_yt_assistant_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
   youtubeApiKey: '',
@@ -40,6 +47,22 @@ const DEFAULT_SETTINGS: AppSettings = {
   aiKeys: {},
   aiModels: {},
 };
+
+const TAB_LABELS: Record<ActiveTab, string> = {
+  assistant: 'Asistente',
+  niches: 'Explorador de Nichos',
+  topics: 'Temas Populares',
+  workflow: 'Flujo de Creación',
+};
+
+const AI_PROVIDER_ORDER: AiProvider[] = [
+  'openai',
+  'anthropic',
+  'gemini',
+  'deepseek',
+  'groq',
+  'nvidia',
+];
 
 interface SupabaseSettingsRow {
   user_id: string;
@@ -64,6 +87,15 @@ function readLocalSettings(): AppSettings {
     };
   } catch {
     return DEFAULT_SETTINGS;
+  }
+}
+
+function readAssistantContext(): AssistantContext | null {
+  try {
+    const raw = localStorage.getItem(ASSISTANT_CONTEXT_KEY);
+    return raw ? (JSON.parse(raw) as AssistantContext) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -108,13 +140,17 @@ function mapRowToProject(row: SupabaseProjectRow): VideoProject {
 }
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('niches');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('assistant');
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecking, setAuthChecking] = useState<boolean>(true);
 
   const [settings, setSettings] = useState<AppSettings>(readLocalSettings);
+  const [assistantContext, setAssistantContext] = useState<AssistantContext | null>(
+    readAssistantContext
+  );
+  const [chatSeed, setChatSeed] = useState<{ q: string; token: number } | null>(null);
 
   const [projects, setProjects] = useState<VideoProject[]>([]);
   const [nichesData, setNichesData] = useState<NichesApiResponse | null>(null);
@@ -129,6 +165,14 @@ export function App() {
   const [aiAnalysisLoading, setAiAnalysisLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  const connectedAiProviders = AI_PROVIDER_ORDER.filter((provider) =>
+    Boolean((settings.aiKeys?.[provider] || '').trim())
+  );
+  // Si el proveedor seleccionado no tiene clave, el chat usa el primero conectado.
+  const assistantAiProvider = connectedAiProviders.includes(aiProvider)
+    ? aiProvider
+    : (connectedAiProviders[0] ?? aiProvider);
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -139,7 +183,6 @@ export function App() {
     setTimeout(() => setToast(null), 2600);
   };
 
-  // Sesión gestionada por Supabase Auth
   useEffect(() => {
     if (!supabase) {
       setAuthChecking(false);
@@ -191,8 +234,19 @@ export function App() {
     setProjects([]);
   };
 
-  // Carga la configuración de la cuenta desde Supabase; si aún no existe,
-  // siembra la fila con la configuración local del navegador (migración).
+  const handleSetAssistantContext = useCallback((ctx: AssistantContext | null) => {
+    setAssistantContext(ctx);
+    try {
+      if (ctx) {
+        localStorage.setItem(ASSISTANT_CONTEXT_KEY, JSON.stringify(ctx));
+      } else {
+        localStorage.removeItem(ASSISTANT_CONTEXT_KEY);
+      }
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
   useEffect(() => {
     if (!supabase || !user) return;
     let cancelled = false;
@@ -235,8 +289,6 @@ export function App() {
     };
   }, [user]);
 
-  // Guarda la configuración: en localStorage (carga instantánea) y en la
-  // cuenta de Supabase (persistente entre dispositivos y sesiones).
   const persistSettings = useCallback(
     (next: AppSettings) => {
       setSettings(next);
@@ -307,7 +359,7 @@ export function App() {
       q: string,
       ord: 'viewCount' | 'relevance' | 'date' = topicOrder,
       langOverride?: string
-    ) => {
+    ): Promise<TopicsApiResponse | null> => {
       setTopicsLoading(true);
       setTopicQuery(q);
       setTopicOrder(ord);
@@ -328,7 +380,9 @@ export function App() {
         if (res.ok) {
           const json = (await res.json()) as TopicsApiResponse;
           setTopicsData(json);
+          return json;
         }
+        return null;
       } finally {
         setTopicsLoading(false);
       }
@@ -353,45 +407,94 @@ export function App() {
     fetchTopics(query, 'viewCount');
   };
 
-  // Cambia el idioma de búsqueda de temas desde la propia sección:
-  // persiste en la cuenta y relanza la búsqueda con el idioma elegido.
   const handleTopicLangChange = (lang: string) => {
     persistSettings({ ...settings, lang });
     fetchTopics(topicQuery, topicOrder, lang);
   };
 
-  // Analiza los resultados reales de la búsqueda actual con el modelo de IA
-  // elegido, usando la clave y la versión de modelo guardadas en Ajustes.
+  const buildAiResultsPayload = useCallback(
+    (data: TopicsApiResponse | null): Record<string, unknown> =>
+      data
+        ? {
+            youtube: (data.youtube.videos || []).slice(0, 12).map((v) => ({
+              title: v.title,
+              channel: v.channelTitle,
+              views: v.views,
+              outlierScore: v.outlierScore,
+              viewsPerDay: v.viewsPerDay,
+            })),
+            reddit: (data.reddit || []).slice(0, 6).map((r) => ({
+              title: r.title,
+              subreddit: r.subreddit,
+              score: r.score,
+              comments: r.comments,
+            })),
+            hackerNews: (data.hackerNews || []).slice(0, 5).map((h) => ({
+              title: h.title,
+              points: h.points,
+              comments: h.comments,
+            })),
+            suggestions: (data.suggestions || []).slice(0, 12),
+            topKeywords: (data.youtube.topKeywords || []).slice(0, 10),
+          }
+        : {},
+    []
+  );
+
+  const fetchAiIntent = useCallback(
+    async (
+      message: string,
+      provider: AiProvider,
+      channelContext: AssistantContext | null
+    ): Promise<AiIntentApiResponse> => {
+      try {
+        const res = await fetch(apiUrl('/api/ai-intent'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message,
+            provider,
+            apiKey: (settings.aiKeys?.[provider] || '').trim(),
+            model: resolveAiModel(provider, settings.aiModels?.[provider]),
+            lang: settings.lang,
+            region: settings.regionCode,
+            channelContext,
+          }),
+        });
+        if (res.ok) {
+          return (await res.json()) as AiIntentApiResponse;
+        }
+        const err = (await res.json().catch(() => ({}))) as { detail?: string };
+        return {
+          intentSummary: '',
+          searchQueries: [],
+          provider,
+          error: err.detail || 'No se pudo interpretar tu petición con IA.',
+        };
+      } catch {
+        return {
+          intentSummary: '',
+          searchQueries: [],
+          provider,
+          error: 'No se pudo contactar con el servidor para interpretar tu petición.',
+        };
+      }
+    },
+    [settings.aiKeys, settings.aiModels, settings.lang, settings.regionCode]
+  );
+
   const fetchAiAnalysis = useCallback(
-    async (query: string, provider: AiProvider) => {
+    async (
+      query: string,
+      provider: AiProvider,
+      resultsOverride?: Record<string, unknown>,
+      userGoal = '',
+      channelContext: AssistantContext | null = null
+    ): Promise<AiAnalysisApiResponse | null> => {
       setAiProvider(provider);
       setAiAnalysisLoading(true);
       try {
-        // Resumen compacto de los resultados reales ya obtenidos
-        const results = topicsData
-          ? {
-              youtube: (topicsData.youtube.videos || []).slice(0, 12).map((v) => ({
-                title: v.title,
-                channel: v.channelTitle,
-                views: v.views,
-                outlierScore: v.outlierScore,
-                viewsPerDay: v.viewsPerDay,
-              })),
-              reddit: (topicsData.reddit || []).slice(0, 6).map((r) => ({
-                title: r.title,
-                subreddit: r.subreddit,
-                score: r.score,
-                comments: r.comments,
-              })),
-              hackerNews: (topicsData.hackerNews || []).slice(0, 5).map((h) => ({
-                title: h.title,
-                points: h.points,
-                comments: h.comments,
-              })),
-              suggestions: (topicsData.suggestions || []).slice(0, 12),
-              topKeywords: (topicsData.youtube.topKeywords || []).slice(0, 10),
-            }
-          : {};
+        const results = resultsOverride ?? buildAiResultsPayload(topicsData);
 
         const res = await fetch(apiUrl('/api/ai-analysis'), {
           method: 'POST',
@@ -404,26 +507,30 @@ export function App() {
             lang: settings.lang,
             region: settings.regionCode,
             results,
+            userGoal,
+            channelContext,
           }),
         });
         if (res.ok) {
           const json = (await res.json()) as AiAnalysisApiResponse;
           setAiAnalysisData(json);
-        } else {
-          const err = (await res.json().catch(() => ({}))) as { detail?: string };
-          setAiAnalysisData({
-            query,
-            provider,
-            lang: settings.lang,
-            summary: '',
-            opportunities: [],
-            gaps: [],
-            keywords: [],
-            error: err.detail || 'No se pudo analizar con IA.',
-          });
+          return json;
         }
+        const err = (await res.json().catch(() => ({}))) as { detail?: string };
+        const errPayload: AiAnalysisApiResponse = {
+          query,
+          provider,
+          lang: settings.lang,
+          summary: '',
+          opportunities: [],
+          gaps: [],
+          keywords: [],
+          error: err.detail || 'No se pudo analizar con IA.',
+        };
+        setAiAnalysisData(errPayload);
+        return errPayload;
       } catch {
-        setAiAnalysisData({
+        const errPayload: AiAnalysisApiResponse = {
           query,
           provider,
           lang: settings.lang,
@@ -432,17 +539,51 @@ export function App() {
           gaps: [],
           keywords: [],
           error: 'No se pudo contactar con el servidor.',
-        });
+        };
+        setAiAnalysisData(errPayload);
+        return errPayload;
       } finally {
         setAiAnalysisLoading(false);
       }
     },
-    [topicsData, settings.aiKeys, settings.aiModels, settings.lang, settings.regionCode]
+    [topicsData, buildAiResultsPayload, settings.aiKeys, settings.aiModels, settings.lang, settings.regionCode]
   );
 
   const handleAiProviderChange = (provider: AiProvider) => {
     setAiProvider(provider);
   };
+
+  const handleAnalyzeChannel = useCallback(
+    async (channel: string): Promise<ChannelContextApiResponse | null> => {
+      try {
+        const res = await fetch(apiUrl('/api/channel-context'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channel, apiKey: settings.youtubeApiKey }),
+        });
+        if (res.ok) {
+          return (await res.json()) as ChannelContextApiResponse;
+        }
+        const err = (await res.json().catch(() => ({}))) as { detail?: string };
+        return {
+          channelId: '',
+          title: '',
+          recentVideos: [],
+          about: '',
+          error: err.detail || 'No se pudo analizar el canal.',
+        };
+      } catch {
+        return {
+          channelId: '',
+          title: '',
+          recentVideos: [],
+          about: '',
+          error: 'No se pudo contactar con el servidor.',
+        };
+      }
+    },
+    [settings.youtubeApiKey]
+  );
 
   const handleAiModelChange = (provider: AiProvider, model: string) => {
     persistSettings({
@@ -553,8 +694,8 @@ export function App() {
           justifyContent: 'center',
         }}
       >
-        <span className="mono" style={{ fontSize: 12, color: 'var(--fg-muted)' }}>
-          VERIFICANDO SESIÓN...
+        <span style={{ fontSize: 13, color: 'var(--fg-muted)' }}>
+          Verificando sesión…
         </span>
       </div>
     );
@@ -575,60 +716,63 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand">
-            <div className="brand-mark">M/</div>
-            <span>MONO STUDIO</span>
+    <div className="app-layout">
+      {/* ── Sidebar ──────────────────────── */}
+      <aside className="sidebar">
+        <div className="sidebar-brand">
+          <div className="brand-mark">M/</div>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Mono Studio</span>
+        </div>
+
+        <nav className="sidebar-nav">
+          <button
+            className={`sidebar-item ${activeTab === 'assistant' ? 'active' : ''}`}
+            onClick={() => setActiveTab('assistant')}
+          >
+            <Bot size={16} /> Asistente
+          </button>
+          <button
+            className={`sidebar-item ${activeTab === 'niches' ? 'active' : ''}`}
+            onClick={() => setActiveTab('niches')}
+          >
+            <Compass size={16} /> Nichos
+          </button>
+          <button
+            className={`sidebar-item ${activeTab === 'topics' ? 'active' : ''}`}
+            onClick={() => setActiveTab('topics')}
+          >
+            <Flame size={16} /> Temas
+          </button>
+          <button
+            className={`sidebar-item ${activeTab === 'workflow' ? 'active' : ''}`}
+            onClick={() => setActiveTab('workflow')}
+          >
+            <Kanban size={16} /> Flujo
+            {projects.length > 0 && (
+              <span className="sidebar-count">{projects.length}</span>
+            )}
+          </button>
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="sidebar-user" title={user.email}>
+            {user.name}
           </div>
-
-          <nav className="nav-tabs">
-            <button
-              className={`nav-tab ${activeTab === 'niches' ? 'active' : ''}`}
-              onClick={() => setActiveTab('niches')}
-            >
-              <Compass size={14} /> Nichos
-            </button>
-            <button
-              className={`nav-tab ${activeTab === 'topics' ? 'active' : ''}`}
-              onClick={() => setActiveTab('topics')}
-            >
-              <Flame size={14} /> Temas Populares
-            </button>
-            <button
-              className={`nav-tab ${activeTab === 'workflow' ? 'active' : ''}`}
-              onClick={() => setActiveTab('workflow')}
-            >
-              <Kanban size={14} /> Flujo ({projects.length})
-            </button>
-          </nav>
-
-          <div className="topbar-actions">
-            <span
-              className="mono"
-              style={{
-                fontSize: 11,
-                color: 'var(--fg-muted)',
-                paddingRight: 4,
-              }}
-              title={user.email}
-            >
-              {user.name}
-            </span>
+          <div className="sidebar-actions">
             <button
               className="btn btn-sm"
               onClick={() => setSettingsOpen(true)}
-              title="Configurar YouTube API y otras fuentes"
+              title="Ajustes"
+              style={{ flex: 1 }}
             >
               <Settings size={13} />
-              <span>Ajustes</span>
+              Ajustes
               <span
                 className="mono"
                 style={{
                   fontSize: 10,
-                  paddingLeft: 4,
-                  borderLeft: '1px solid var(--border)',
+                  marginLeft: 'auto',
+                  color: 'var(--fg-subtle)',
                 }}
               >
                 {settings.youtubeApiKey ? 'LIVE' : 'DEMO'}
@@ -642,10 +786,10 @@ export function App() {
                   theme: settings.theme === 'light' ? 'dark' : 'light',
                 })
               }
-              title="Alternar blanco / negro"
+              title="Alternar tema"
               aria-label="Alternar tema"
             >
-              {settings.theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
+              {settings.theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
             </button>
             <button
               className="btn btn-icon"
@@ -653,52 +797,115 @@ export function App() {
               title="Cerrar sesión"
               aria-label="Cerrar sesión"
             >
-              <LogOut size={15} />
+              <LogOut size={14} />
             </button>
           </div>
         </div>
-      </header>
+      </aside>
 
-      <main className="main-container">
-        {activeTab === 'niches' && (
-          <NicheExplorer
-            data={nichesData}
-            loading={nichesLoading}
-            onRefresh={fetchNiches}
-            onSelectNiche={handleSelectNiche}
-          />
-        )}
+      {/* ── Main Content ─────────────────── */}
+      <div className="app-main">
+        <header className="topbar">
+          <div className="topbar-inner">
+            <span className="topbar-title">{TAB_LABELS[activeTab]}</span>
+            <div className="topbar-actions">
+              <span className="badge">
+                {settings.regionCode}
+              </span>
+              <span className="badge">
+                {settings.youtubeApiKey ? 'YouTube Live' : 'Demo'}
+              </span>
+            </div>
+          </div>
+        </header>
 
-        {activeTab === 'topics' && (
-          <TopicFinder
-            query={topicQuery}
-            order={topicOrder}
-            lang={settings.lang}
-            regionCode={settings.regionCode}
-            data={topicsData}
-            loading={topicsLoading}
-            onSearch={fetchTopics}
-            onLangChange={handleTopicLangChange}
-            aiProvider={aiProvider}
-            aiModel={resolveAiModel(aiProvider, settings.aiModels?.[aiProvider])}
-            aiAnalysis={aiAnalysisData}
-            aiLoading={aiAnalysisLoading}
-            onAiAnalysis={fetchAiAnalysis}
-            onAiProviderChange={handleAiProviderChange}
-            onAiModelChange={handleAiModelChange}
-            onCreateProject={handleCreateProjectFromTopic}
-          />
-        )}
+        <main className="main-container">
+          {activeTab === 'assistant' && (
+            <div className="assistant-screen">
+              <div className="assistant-main">
+                <AssistantChat
+                  context={assistantContext}
+                  onSetContext={handleSetAssistantContext}
+                  aiProvider={assistantAiProvider}
+                  aiModel={resolveAiModel(
+                    assistantAiProvider,
+                    settings.aiModels?.[assistantAiProvider]
+                  )}
+                  availableAiProviders={connectedAiProviders}
+                  hasAiKey={Boolean(
+                    (settings.aiKeys?.[assistantAiProvider] || '').trim()
+                  )}
+                  onAiProviderChange={handleAiProviderChange}
+                  onAiModelChange={handleAiModelChange}
+                  onSearchTopic={fetchTopics}
+                  onAnalyzeIntent={(message) =>
+                    fetchAiIntent(message, assistantAiProvider, assistantContext)
+                  }
+                  onAnalyzeResults={(q, data, userGoal) =>
+                    fetchAiAnalysis(
+                      q,
+                      assistantAiProvider,
+                      buildAiResultsPayload(data),
+                      userGoal,
+                      assistantContext
+                    )
+                  }
+                  onAnalyzeChannel={handleAnalyzeChannel}
+                  onCreateProject={handleCreateProjectFromTopic}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  onOpenInTopics={handleSelectNiche}
+                  seed={chatSeed}
+                />
+                <NicheTrends
+                  data={nichesData}
+                  loading={nichesLoading}
+                  onRefresh={fetchNiches}
+                  onPickTopic={(q) => setChatSeed({ q, token: Date.now() })}
+                />
+              </div>
+            </div>
+          )}
 
-        {activeTab === 'workflow' && (
-          <WorkflowBoard
-            projects={projects}
-            onAddProject={handleAddManualProject}
-            onUpdateProject={handleUpdateProject}
-            onDeleteProject={handleDeleteProject}
-          />
-        )}
-      </main>
+          {activeTab === 'niches' && (
+            <NicheExplorer
+              data={nichesData}
+              loading={nichesLoading}
+              onRefresh={fetchNiches}
+              onSelectNiche={handleSelectNiche}
+            />
+          )}
+
+          {activeTab === 'topics' && (
+            <TopicFinder
+              query={topicQuery}
+              order={topicOrder}
+              lang={settings.lang}
+              regionCode={settings.regionCode}
+              data={topicsData}
+              loading={topicsLoading}
+              onSearch={fetchTopics}
+              onLangChange={handleTopicLangChange}
+              aiProvider={aiProvider}
+              aiModel={resolveAiModel(aiProvider, settings.aiModels?.[aiProvider])}
+              aiAnalysis={aiAnalysisData}
+              aiLoading={aiAnalysisLoading}
+              onAiAnalysis={fetchAiAnalysis}
+              onAiProviderChange={handleAiProviderChange}
+              onAiModelChange={handleAiModelChange}
+              onCreateProject={handleCreateProjectFromTopic}
+            />
+          )}
+
+          {activeTab === 'workflow' && (
+            <WorkflowBoard
+              projects={projects}
+              onAddProject={handleAddManualProject}
+              onUpdateProject={handleUpdateProject}
+              onDeleteProject={handleDeleteProject}
+            />
+          )}
+        </main>
+      </div>
 
       {settingsOpen && (
         <SettingsModal
@@ -713,17 +920,15 @@ export function App() {
 
       {toast && (
         <div
-          className="mono"
           style={{
             position: 'fixed',
             bottom: 24,
             right: 24,
             background: 'var(--invert-bg)',
             color: 'var(--invert-fg)',
-            padding: '10px 16px',
-            fontSize: 12,
+            padding: '10px 18px',
+            fontSize: 13,
             zIndex: 60,
-            border: '1px solid var(--border-strong)',
             borderRadius: 'var(--radius-md)',
           }}
         >

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckSquare,
   ExternalLink,
@@ -44,6 +44,16 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
 
   const selectedProject = projects.find((p) => p.id === selectedId) ?? null;
 
+  // Cierra el estudio con Escape, como un modal nativo.
+  useEffect(() => {
+    if (!selectedProject) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedId(null);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [selectedProject]);
+
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
@@ -70,9 +80,12 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
     <div>
       <div className="section-header">
         <div>
+          <div className="kicker" style={{ marginBottom: 8 }}>
+            PRODUCCIÓN
+          </div>
           <h1 className="section-title">Flujo de Creación</h1>
           <p className="section-subtitle">
-            Pipeline minimalista desde la idea viral hasta la publicación final.
+            Pipeline desde la idea viral hasta la publicación final.
           </p>
         </div>
 
@@ -84,17 +97,19 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
             type="text"
             className="input"
             style={{ width: 240 }}
-            placeholder="Título o idea de video..."
+            placeholder="Título o idea de video…"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
+            aria-label="Título del nuevo video"
           />
           <input
             type="text"
             className="input"
             style={{ width: 140 }}
-            placeholder="Nicho..."
+            placeholder="Nicho…"
             value={newNiche}
             onChange={(e) => setNewNiche(e.target.value)}
+            aria-label="Nicho del nuevo video"
           />
           <button type="submit" className="btn btn-primary">
             <Plus size={14} /> Nuevo Video
@@ -133,6 +148,14 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                         key={proj.id}
                         className="project-card"
                         onClick={() => setSelectedId(proj.id)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedId(proj.id);
+                          }
+                        }}
                       >
                         <div
                           style={{
@@ -140,6 +163,7 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                             justifyContent: 'space-between',
                             alignItems: 'center',
                             marginBottom: 6,
+                            gap: 8,
                           }}
                         >
                           <span className="badge">{proj.niche}</span>
@@ -165,15 +189,24 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
 
       {selectedProject && (
         <div className="drawer-backdrop" onClick={() => setSelectedId(null)}>
-          <div className="drawer" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="drawer"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Estudio de producción"
+          >
             <div className="card-header" style={{ marginBottom: 18 }}>
               <div>
-                <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+                <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
                   <span className="badge badge-solid">{selectedProject.niche}</span>
                   <span className="badge">{selectedProject.sourceLabel}</span>
                 </div>
-                <h2 style={{ fontSize: 18, fontWeight: 600 }}>
-                  Estudio de Producción
+                <div className="kicker" style={{ marginBottom: 4 }}>
+                  ESTUDIO DE PRODUCCIÓN
+                </div>
+                <h2 style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.02em' }}>
+                  {selectedProject.title}
                 </h2>
               </div>
               <div style={{ display: 'flex', gap: 6 }}>
@@ -189,7 +222,7 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                   </a>
                 )}
                 <button
-                  className="btn btn-icon"
+                  className="btn btn-icon btn-danger"
                   onClick={() => {
                     onDeleteProject(selectedProject.id);
                     setSelectedId(null);
@@ -201,7 +234,7 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                 <button
                   className="btn btn-icon"
                   onClick={() => setSelectedId(null)}
-                  title="Cerrar"
+                  title="Cerrar (Esc)"
                 >
                   <X size={16} />
                 </button>
@@ -209,20 +242,14 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-              {/* Stage & Title */}
+              {/* Etapa & Nicho */}
               <div className="grid-2">
                 <div>
-                  <label
-                    style={{
-                      display: 'block',
-                      fontSize: 11,
-                      fontWeight: 600,
-                      marginBottom: 6,
-                    }}
-                  >
-                    ETAPA DEL FLUJO
+                  <label className="field-label" htmlFor="wf-stage">
+                    Etapa del flujo
                   </label>
                   <select
+                    id="wf-stage"
                     className="select"
                     value={selectedProject.stage}
                     onChange={(e) =>
@@ -241,17 +268,11 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                 </div>
 
                 <div>
-                  <label
-                    style={{
-                      display: 'block',
-                      fontSize: 11,
-                      fontWeight: 600,
-                      marginBottom: 6,
-                    }}
-                  >
-                    NICHO
+                  <label className="field-label" htmlFor="wf-niche">
+                    Nicho
                   </label>
                   <input
+                    id="wf-niche"
                     type="text"
                     className="input"
                     value={selectedProject.niche}
@@ -265,25 +286,35 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                 </div>
               </div>
 
+              {/* Título */}
               <div>
                 <div
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
+                    alignItems: 'baseline',
                     marginBottom: 6,
+                    gap: 10,
                   }}
                 >
-                  <label style={{ fontSize: 11, fontWeight: 600 }}>
-                    TÍTULO DEL VIDEO
+                  <label className="field-label" htmlFor="wf-title" style={{ marginBottom: 0 }}>
+                    Título del video
                   </label>
                   <span
                     className="mono"
-                    style={{ fontSize: 11, color: 'var(--fg-muted)' }}
+                    style={{
+                      fontSize: 11,
+                      color:
+                        selectedProject.title.length > 60
+                          ? '#b42318'
+                          : 'var(--fg-muted)',
+                    }}
                   >
-                    {selectedProject.title.length}/60 chars (óptimo CTR)
+                    {selectedProject.title.length}/60 (óptimo CTR)
                   </span>
                 </div>
                 <input
+                  id="wf-title"
                   type="text"
                   className="input"
                   value={selectedProject.title}
@@ -313,9 +344,9 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                 </div>
               </div>
 
-              {/* Thumbnail */}
-              <div className="card" style={{ background: 'var(--bg-subtle)' }}>
-                <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 10 }}>
+              {/* Miniatura */}
+              <div className="card card-inset">
+                <div className="kicker" style={{ marginBottom: 10 }}>
                   CONCEPTO DE MINIATURA (ALTO CONTRASTE)
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -330,11 +361,12 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                         thumbnailText: e.target.value,
                       })
                     }
+                    aria-label="Texto de la miniatura"
                   />
                   <textarea
                     className="textarea"
                     style={{ minHeight: 70 }}
-                    placeholder="Composición visual: sujeto, expresión, fondo limpio, contraste blanco/negro..."
+                    placeholder="Composición visual: sujeto, expresión, fondo limpio, contraste…"
                     value={selectedProject.thumbnailConcept}
                     onChange={(e) =>
                       onUpdateProject({
@@ -342,35 +374,31 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                         thumbnailConcept: e.target.value,
                       })
                     }
+                    aria-label="Concepto visual de la miniatura"
                   />
                 </div>
               </div>
 
-              {/* Script */}
+              {/* Guion */}
               <div>
                 <div
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
-                    alignItems: 'center',
+                    alignItems: 'baseline',
                     marginBottom: 6,
+                    gap: 10,
+                    flexWrap: 'wrap',
                   }}
                 >
                   <label
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 600,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 5,
-                    }}
+                    className="field-label"
+                    htmlFor="wf-hook"
+                    style={{ marginBottom: 0, display: 'flex', alignItems: 'center', gap: 5 }}
                   >
-                    <FileText size={13} /> GANCHO (0-30s) & GUION
+                    <FileText size={12} /> Gancho (0-30s) & Guion
                   </label>
-                  <span
-                    className="mono"
-                    style={{ fontSize: 11, color: 'var(--fg-muted)' }}
-                  >
+                  <span className="mono" style={{ fontSize: 11, color: 'var(--fg-muted)' }}>
                     {countWords(
                       `${selectedProject.hook} ${selectedProject.scriptBody}`
                     )}{' '}
@@ -384,9 +412,10 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                   </span>
                 </div>
                 <textarea
+                  id="wf-hook"
                   className="textarea"
                   style={{ minHeight: 75, marginBottom: 10 }}
-                  placeholder="Gancho inicial (0-30s): promesa clara y apertura de curiosidad..."
+                  placeholder="Gancho inicial (0-30s): promesa clara y apertura de curiosidad…"
                   value={selectedProject.hook}
                   onChange={(e) =>
                     onUpdateProject({ ...selectedProject, hook: e.target.value })
@@ -395,7 +424,7 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                 <textarea
                   className="textarea"
                   style={{ minHeight: 160 }}
-                  placeholder="Estructura del guion:&#10;1. Contexto / Problema&#10;2. Punto clave 1&#10;3. Punto clave 2&#10;4. Clímax / Prueba&#10;5. Cierre & CTA"
+                  placeholder={'Estructura del guion:\n1. Contexto / Problema\n2. Punto clave 1\n3. Punto clave 2\n4. Clímax / Prueba\n5. Cierre & CTA'}
                   value={selectedProject.scriptBody}
                   onChange={(e) =>
                     onUpdateProject({
@@ -403,22 +432,22 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                       scriptBody: e.target.value,
                     })
                   }
+                  aria-label="Cuerpo del guion"
                 />
               </div>
 
               {/* Checklist */}
               <div>
                 <div
+                  className="kicker"
                   style={{
-                    fontSize: 11,
-                    fontWeight: 600,
                     marginBottom: 8,
                     display: 'flex',
                     alignItems: 'center',
                     gap: 5,
                   }}
                 >
-                  <CheckSquare size={13} /> CHECKLIST DE PUBLICACIÓN
+                  <CheckSquare size={12} /> CHECKLIST DE PUBLICACIÓN
                 </div>
                 <div className="grid-2">
                   {[
@@ -443,6 +472,7 @@ export const WorkflowBoard: React.FC<WorkflowBoardProps> = ({
                           borderRadius: 'var(--radius-md)',
                           cursor: 'pointer',
                           fontSize: 12,
+                          background: checked ? 'var(--bg-subtle)' : 'var(--bg)',
                         }}
                       >
                         <input

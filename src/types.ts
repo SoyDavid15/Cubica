@@ -13,7 +13,7 @@ export type WorkflowStage =
   | 'production'
   | 'published';
 
-export type AiProvider = 'openai' | 'anthropic' | 'gemini' | 'deepseek' | 'groq';
+export type AiProvider = 'openai' | 'anthropic' | 'gemini' | 'deepseek' | 'groq' | 'nvidia';
 
 export interface AppSettings {
   youtubeApiKey: string;
@@ -104,9 +104,18 @@ export interface AiTopic {
   title: string;
   angle: string;
   demand: 'Alta' | 'Media' | 'Baja';
+  channelFit?: 'Alta' | 'Media' | 'Baja' | null;
   keywords: string[];
   why: string;
   evidence?: string;
+}
+
+export interface AiIntentApiResponse {
+  intentSummary: string;
+  searchQueries: string[];
+  provider: AiProvider;
+  model?: string;
+  error?: string;
 }
 
 export interface AiAnalysisApiResponse {
@@ -119,6 +128,35 @@ export interface AiAnalysisApiResponse {
   gaps: string[];
   keywords: string[];
   error?: string;
+}
+
+export interface ChannelVideoRef {
+  title: string;
+  publishedAt: string;
+}
+
+export interface ChannelContextApiResponse {
+  channelId: string;
+  title: string;
+  handle?: string;
+  description?: string;
+  subscriberCount?: number;
+  videoCount?: number;
+  recentVideos: ChannelVideoRef[];
+  about: string;
+  error?: string;
+}
+
+/** Contexto del creador que el asistente conversacional guarda en el navegador. */
+export interface AssistantContext {
+  kind: 'channel' | 'about';
+  title: string;
+  about: string;
+  /** Término de búsqueda que representa el espacio del canal/descripción. */
+  searchSeed: string;
+  handle?: string;
+  channelId?: string;
+  subscriberCount?: number;
 }
 
 export interface VideoProject {
