@@ -83,6 +83,8 @@
 - `DELETE /api/projects/{project_id}` — Elimina proyecto del usuario.
 - `GET /api/niches?region=ES&lang=es` — Nichos populares en YouTube (o Demo sin API Key) + Wikipedia Trending.
 - `GET /api/topics?q=...&region=ES&lang=es&order=viewCount` — Videos Outliers + YouTube Suggest + Reddit + Hacker News.
+- `POST /api/ai-intent` — Responde conversación general o devuelve consultas de investigación; el frontend debe mostrar `response` cuando `mode` sea `conversation` y no iniciar una búsqueda.
+- `POST /api/ai-script` — Genera un guion estructurado para YouTube o TikTok con `hook`, secciones, notas visuales y llamada a la acción.
 - `POST /api/test-youtube-key` — Verifica validez de una YouTube Data API v3 Key.
 
 *(Nota: Las rutas de YouTube aceptan la clave vía header `x-youtube-api-key` desde el frontend o `YOUTUBE_API_KEY` en `.env`.)*
@@ -116,6 +118,11 @@ npm run build
 ---
 
 ## 6. Registro de Cambios (Changelog)
+
+### [2026-11-30] — Chat conversacional y guiones por plataforma
+- **Corregido**: El frontend ya muestra directamente las respuestas `mode: conversation` de `/api/ai-intent`. Antes, una respuesta sin consultas de búsqueda se convertía en una búsqueda literal de YouTube, causando resultados ajenos como «Billie Bust Up».
+- **Añadido**: El chat puede solicitar guiones, elegir YouTube o TikTok y abrir un panel con enganche, narración, notas visuales y CTA. El historial reciente se envía para resolver seguimientos.
+- **Nota de despliegue**: La generación de guiones requiere que el backend publique `/api/ai-script`.
 
 ### [2026-11-30] — Versión 1.7.2: Asistente conversacional y selector de IA
 - **Sincronizado**: Versión actual del proyecto raíz, incluyendo el Asistente (`AssistantChat.tsx`), el panel de tendencias (`NicheTrends.tsx`), el contexto de canal, la investigación personalizada y las mejoras visuales y de flujo asociadas.

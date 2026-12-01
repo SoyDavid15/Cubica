@@ -14,6 +14,7 @@ export type WorkflowStage =
   | 'published';
 
 export type AiProvider = 'openai' | 'anthropic' | 'gemini' | 'deepseek' | 'groq' | 'nvidia';
+export type VideoPlatform = 'youtube' | 'tiktok';
 
 export interface AppSettings {
   youtubeApiKey: string;
@@ -110,11 +111,36 @@ export interface AiTopic {
   evidence?: string;
 }
 
+export interface AiChatHistoryMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 export interface AiIntentApiResponse {
+  mode?: 'conversation' | 'research';
+  response?: string;
   intentSummary: string;
   searchQueries: string[];
   provider: AiProvider;
   model?: string;
+  error?: string;
+}
+
+export interface VideoScriptApiResponse {
+  provider: AiProvider;
+  model?: string;
+  platform: VideoPlatform;
+  ready: boolean;
+  clarifyingQuestion: string;
+  title: string;
+  hook: string;
+  segments: Array<{
+    section: string;
+    narration: string;
+    visualNotes: string;
+  }>;
+  callToAction: string;
+  targetDurationSeconds: number;
   error?: string;
 }
 

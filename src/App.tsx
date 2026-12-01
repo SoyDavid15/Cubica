@@ -22,6 +22,7 @@ import { SettingsModal } from './components/SettingsModal';
 import {
   AiProvider,
   AiAnalysisApiResponse,
+  AiChatHistoryMessage,
   AiIntentApiResponse,
   AppSettings,
   AssistantContext,
@@ -30,6 +31,8 @@ import {
   NichesApiResponse,
   ThemeMode,
   TopicsApiResponse,
+  VideoPlatform,
+  VideoScriptApiResponse,
   VideoProject,
   WorkflowStage,
 } from './types';
@@ -445,7 +448,8 @@ export function App() {
     async (
       message: string,
       provider: AiProvider,
-      channelContext: AssistantContext | null
+      channelContext: AssistantContext | null,
+      history: AiChatHistoryMessage[] = []
     ): Promise<AiIntentApiResponse> => {
       try {
         const res = await fetch(apiUrl('/api/ai-intent'), {
@@ -459,6 +463,7 @@ export function App() {
             lang: settings.lang,
             region: settings.regionCode,
             channelContext,
+            history,
           }),
         });
         if (res.ok) {
@@ -481,6 +486,63 @@ export function App() {
       }
     },
     [settings.aiKeys, settings.aiModels, settings.lang, settings.regionCode]
+  );
+
+  const fetchVideoScript = useCallback(
+    async (
+      message: string,
+      platform: VideoPlatform,
+      provider: AiProvider,
+      channelContext: AssistantContext | null,
+      history: AiChatHistoryMessage[]
+    ): Promise<VideoScriptApiResponse> => {
+      try {
+        const res = await fetch(apiUrl('/api/ai-script'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message,
+            platform,
+            provider,
+            apiKey: (settings.aiKeys?.[provider] || '').trim(),
+            model: resolveAiModel(provider, settings.aiModels?.[provider]),
+            lang: settings.lang,
+            channelContext,
+            history,
+          }),
+        });
+        if (res.ok) {
+          return (await res.json()) as VideoScriptApiResponse;
+        }
+        const err = (await res.json().catch(() => ({}))) as { detail?: string };
+        return {
+          provider,
+          platform,
+          ready: false,
+          clarifyingQuestion: '',
+          title: '',
+          hook: '',
+          segments: [],
+          callToAction: '',
+          targetDurationSeconds: 0,
+          error: err.detail || 'No se pudo generar el guion.',
+        };
+      } catch {
+        return {
+          provider,
+          platform,
+          ready: false,
+          clarifyingQuestion: '',
+          title: '',
+          hook: '',
+          segments: [],
+          callToAction: '',
+          targetDurationSeconds: 0,
+          error: 'No se pudo contactar con el servidor para generar el guion.',
+        };
+      }
+    },
+    [settings.aiKeys, settings.aiModels, settings.lang]
   );
 
   const fetchAiAnalysis = useCallback(
@@ -838,8 +900,22 @@ export function App() {
                   onAiProviderChange={handleAiProviderChange}
                   onAiModelChange={handleAiModelChange}
                   onSearchTopic={fetchTopics}
-                  onAnalyzeIntent={(message) =>
-                    fetchAiIntent(message, assistantAiProvider, assistantContext)
+                  onAnalyzeIntent={(message, history) =>
+                    fetchAiIntent(
+                      message,
+                      assistantAiProvider,
+                      assistantContext,
+                      history
+                    )
+                  }
+                  onGenerateScript={(message, platform, history) =>
+                    fetchVideoScript(
+                      message,
+                      platform,
+                      assistantAiProvider,
+                      assistantContext,
+                      history
+                    )
                   }
                   onAnalyzeResults={(q, data, userGoal) =>
                     fetchAiAnalysis(

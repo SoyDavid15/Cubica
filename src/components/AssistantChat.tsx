@@ -9,15 +9,19 @@ import {
   Settings,
   Sparkles,
   Tv,
+  X,
 } from 'lucide-react';
 import { AI_MODEL_CATALOG, AI_PROVIDER_LABELS } from '../lib/aiModels';
 import {
   AiAnalysisApiResponse,
+  AiChatHistoryMessage,
   AiIntentApiResponse,
   AiProvider,
   AssistantContext,
   ChannelContextApiResponse,
   TopicsApiResponse,
+  VideoPlatform,
+  VideoScriptApiResponse,
 } from '../types';
 
 interface ChatAttachment {
@@ -47,7 +51,15 @@ interface AssistantChatProps {
   /** Tema pulsado fuera del chat (panel de tendencias) para investigar aquí. */
   seed?: { q: string; token: number } | null;
   onSearchTopic: (q: string) => Promise<TopicsApiResponse | null>;
-  onAnalyzeIntent: (message: string) => Promise<AiIntentApiResponse>;
+  onAnalyzeIntent: (
+    message: string,
+    history: AiChatHistoryMessage[]
+  ) => Promise<AiIntentApiResponse>;
+  onGenerateScript: (
+    message: string,
+    platform: VideoPlatform,
+    history: AiChatHistoryMessage[]
+  ) => Promise<VideoScriptApiResponse>;
   onAnalyzeResults: (
     q: string,
     results: TopicsApiResponse | null,
@@ -66,9 +78,17 @@ interface AssistantChatProps {
 
 const CHANNEL_REF_RE =
   /(youtube\.com\/[^\s]+|^@[A-Za-z0-9_.-]{3,}$|^UC[\w-]{22}$)/i;
+const SCRIPT_REQUEST_RE =
+  /\b(?:haz(?:me|lo)?|hacer|crea(?:r|me)?|escrib(?:e|eme|ir)|redacta(?:me)?|prepara(?:me)?|arma(?:me)?|dame|quiero|necesito|genera(?:r|me)?)\b/i;
+const SCRIPT_TERM_RE = /\b(?:guion(?:es)?|scripts?)\b/i;
 
 function isChannelRef(text: string): boolean {
   return CHANNEL_REF_RE.test(text.trim());
+}
+
+function isScriptRequest(text: string): boolean {
+  const normalized = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return SCRIPT_TERM_RE.test(normalized) && SCRIPT_REQUEST_RE.test(normalized);
 }
 
 const TOPIC_PREFIXES = [
@@ -163,6 +183,7 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
   seed,
   onSearchTopic,
   onAnalyzeIntent,
+  onGenerateScript,
   onAnalyzeResults,
   onAnalyzeChannel,
   onCreateProject,
@@ -175,15 +196,19 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
       role: 'assistant',
       text: context
         ? context.kind === 'channel'
-          ? `Tengo el contexto de tu canal ${context.title}. Escríbeme un tema y te busco lo más popular, o pídeme sugerencias para tu próximo video.`
-          : 'Tengo guardada la descripción de tu contenido. Escríbeme un tema y te busco lo más popular, o pídeme sugerencias para tu próximo video.'
-        : 'Soy tu asistente de investigación. Empieza dándome contexto: analiza tu canal de YouTube o describe de qué trata tu contenido. Después puedo buscarte lo más popular de cualquier tema o sugerirte ángulos para un nuevo video.',
+          ? `Tengo el contexto de tu canal ${context.title}. Puedes preguntarme sobre el canal, pedir ideas o solicitar un guion para YouTube o TikTok.`
+          : 'Tengo guardada la descripción de tu contenido. Puedes preguntarme cualquier cosa, pedir ideas o solicitar un guion para YouTube o TikTok.'
+        : 'Puedes preguntarme cualquier cosa. Si quieres, también puedo investigar ideas para videos o escribir un guion para YouTube o TikTok.',
     },
   ]);
   const [input, setInput] = useState('');
-  const [busy, setBusy] = useState<null | 'intent' | 'topic' | 'analysis' | 'channel'>(null);
+  const [busy, setBusy] = useState<
+    null | 'intent' | 'topic' | 'analysis' | 'channel' | 'script'
+  >(null);
   const [channelDraft, setChannelDraft] = useState('');
   const [aboutDraft, setAboutDraft] = useState('');
+  const [scriptPlatform, setScriptPlatform] = useState<VideoPlatform>('youtube');
+  const [scriptPanel, setScriptPanel] = useState<VideoScriptApiResponse | null>(null);
 
   const idRef = useRef(2);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -264,13 +289,27 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
     try {
       if (hasAiKey) {
         setBusy('intent');
-        const intent = await onAnalyzeIntent(userMessage);
+        const history: AiChatHistoryMessage[] = messages
+          .slice(-12)
+          .filter((message) => Boolean(message.text?.trim()))
+          .map((message) => ({
+            role: message.role,
+            content: message.text!.trim(),
+          }));
+        const intent = await onAnalyzeIntent(userMessage, history);
+        if (intent.mode === 'conversation') {
+          pushAssistant(
+            intent.response?.trim() || 'No pude generar una respuesta. Intenta de nuevo.'
+          );
+          return;
+        }
         if (intent.error || intent.searchQueries.length === 0) {
           pushAssistant(
-            `IA (${intent.provider || aiProvider}): ${
-              intent.error || 'No pude convertir tu petición en una búsqueda útil.'
-            } Continuaré con una búsqueda directa, sin análisis de IA.`
+            intent.error
+              ? `IA (${intent.provider || aiProvider}): ${intent.error}`
+              : 'No pude preparar una búsqueda útil. Reformula la petición e inténtalo de nuevo.'
           );
+          return;
         } else {
           queries = Array.from(
             new Set(intent.searchQueries.map((query) => query.trim()).filter(Boolean))
@@ -352,6 +391,48 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
     await runTopicResearch(request, context.searchSeed || context.title);
   };
 
+  const runScriptGeneration = async (userMessage: string) => {
+    if (!hasAiKey) {
+      pushAssistant(
+        'Para escribir un guion, conecta un modelo de IA en Ajustes -> Modelos de IA.'
+      );
+      onOpenSettings();
+      return;
+    }
+
+    const history: AiChatHistoryMessage[] = messages
+      .slice(-12)
+      .filter((message) => Boolean(message.text?.trim()))
+      .map((message) => ({
+        role: message.role,
+        content: message.text!.trim(),
+      }));
+
+    setBusy('script');
+    try {
+      const result = await onGenerateScript(userMessage, scriptPlatform, history);
+      if (result.error) {
+        pushAssistant(`No pude generar el guion: ${result.error}`);
+        return;
+      }
+      if (!result.ready) {
+        pushAssistant(
+          result.clarifyingQuestion || 'Sobre que tema quieres que escriba el guion?'
+        );
+        return;
+      }
+      setScriptPanel(result);
+      pushAssistant(
+        `Tu guion para ${result.platform === 'tiktok' ? 'TikTok' : 'YouTube'} esta listo.`
+      );
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Error desconocido';
+      pushAssistant(`No pude generar el guion: ${detail}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = input.trim();
@@ -361,6 +442,10 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
 
     if (isChannelRef(text)) {
       await runChannelAnalysis(text);
+      return;
+    }
+    if (isScriptRequest(text)) {
+      await runScriptGeneration(text);
       return;
     }
     await runTopicResearch(text, extractTopic(text));
@@ -389,7 +474,9 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
         ? `INTERPRETANDO TU PETICIÓN CON ${aiProvider.toUpperCase()}…`
         : busy === 'analysis'
           ? `PRIORIZANDO RESULTADOS CON ${aiProvider.toUpperCase()}…`
-          : 'BUSCANDO EN YOUTUBE Y COMUNIDADES…';
+          : busy === 'script'
+            ? `ESCRIBIENDO TU GUION CON ${aiProvider.toUpperCase()}…`
+            : 'BUSCANDO EN YOUTUBE Y COMUNIDADES…';
 
   return (
     <div className="assistant-layout">
@@ -734,6 +821,17 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
       )}
 
       <form className="chat-composer" onSubmit={handleSend}>
+        <select
+          className="select script-platform-select"
+          value={scriptPlatform}
+          onChange={(e) => setScriptPlatform(e.target.value as VideoPlatform)}
+          disabled={busy !== null}
+          aria-label="Plataforma para el guion"
+          title="Formato del guion"
+        >
+          <option value="youtube">YouTube</option>
+          <option value="tiktok">TikTok</option>
+        </select>
         <input
           type="text"
           value={input}
@@ -755,9 +853,66 @@ export const AssistantChat: React.FC<AssistantChatProps> = ({
         </button>
       </form>
       <div className="kicker chat-hint">
-        PUEDES ESCRIBIR UN TEMA («QUIERO HABLAR DE…»), PEGAR LA URL DE TU CANAL
-        {hasAiKey ? ' O PEDIR SUGERENCIAS' : ''}
+        ELIGE YOUTUBE O TIKTOK Y PIDE UN GUION CUANDO LO NECESITES
       </div>
+
+      {scriptPanel && (
+        <div
+          className="script-panel-backdrop"
+          onClick={() => setScriptPanel(null)}
+          role="presentation"
+        >
+          <aside
+            className="script-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="script-panel-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="script-panel-header">
+              <div>
+                <div className="kicker">GUION GENERADO</div>
+                <span className="badge badge-solid">
+                  {scriptPanel.platform === 'tiktok' ? 'TIKTOK' : 'YOUTUBE'} ·{' '}
+                  {Math.ceil(scriptPanel.targetDurationSeconds / 60)} MIN
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setScriptPanel(null)}
+                aria-label="Cerrar panel del guion"
+              >
+                <X size={15} />
+              </button>
+            </header>
+            <div className="script-panel-content">
+              <h2 id="script-panel-title">{scriptPanel.title}</h2>
+              <section className="script-hook">
+                <div className="kicker">ENGANCHE INICIAL</div>
+                <p>{scriptPanel.hook}</p>
+              </section>
+              {scriptPanel.segments.map((segment, index) => (
+                <section className="script-segment" key={`${segment.section}-${index}`}>
+                  <h3>{segment.section}</h3>
+                  <p>{segment.narration}</p>
+                  {segment.visualNotes && (
+                    <div className="script-visual-notes">
+                      <strong>Visual:</strong> {segment.visualNotes}
+                    </div>
+                  )}
+                </section>
+              ))}
+              {scriptPanel.callToAction && (
+                <section className="script-cta">
+                  <div className="kicker">LLAMADA A LA ACCION</div>
+                  <p>{scriptPanel.callToAction}</p>
+                </section>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 };

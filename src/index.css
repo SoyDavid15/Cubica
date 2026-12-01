@@ -1275,10 +1275,106 @@ textarea {
   color: var(--fg-subtle);
 }
 
+.script-platform-select {
+  flex: 0 0 auto;
+  max-width: 116px;
+  border: 0;
+  background: transparent;
+}
+
+.chat-composer .btn {
+  border-radius: 999px;
+}
+
 .chat-hint {
   margin-top: 8px;
   font-size: 11px;
   color: var(--fg-subtle);
+}
+
+.script-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(0 0 0 / 42%);
+}
+
+.script-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(620px, 100%);
+  height: 100dvh;
+  overflow: hidden;
+  padding: 24px;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: var(--shadow-lg);
+}
+
+.script-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.script-panel-header .badge {
+  display: inline-flex;
+  margin-top: 8px;
+}
+
+.script-panel-content {
+  overflow-y: auto;
+  padding: 20px 4px 28px 0;
+}
+
+.script-panel-content h2 {
+  margin: 0 0 18px;
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.script-hook,
+.script-cta {
+  margin-bottom: 18px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.script-hook p,
+.script-cta p,
+.script-segment p {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+
+.script-hook p {
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.script-segment {
+  padding: 16px 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.script-segment h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.script-visual-notes {
+  margin-top: 10px;
+  color: var(--fg-muted);
+  font-size: 12px;
 }
 
 .busy-msg {
@@ -1378,6 +1474,18 @@ textarea {
   .chat-ai-controls .chat-ai-model {
     flex: 1;
     width: auto;
+  }
+  .script-panel {
+    padding: 16px;
+  }
+  .chat-composer {
+    gap: 6px;
+    padding-left: 10px;
+  }
+  .script-platform-select {
+    max-width: 92px;
+    padding-right: 20px;
+    font-size: 12px;
   }
   .grid-3,
   .grid-2 {
